@@ -193,42 +193,71 @@ function displayResults(data) {
 
     // Advanced intelligence
     const regime = data.market_regime || {};
-    document.getElementById('regime').textContent = regime.regime || 'Unavailable';
-    document.getElementById('regimeComponents').textContent =
-        `SPY: ${regime.SPY || 'Unavailable'} | QQQ: ${regime.QQQ || 'Unavailable'} | VIX: ${regime.VIX || 'Unavailable'}${regime.vix ? ` (${regime.vix.toFixed(2)})` : ''}`;
+    const regimeValue = regime.regime || 'Unavailable';
+    const regimeElement = document.getElementById('regime');
+    regimeElement.textContent = regimeValue;
+    applyStateClass(regimeElement, regimeValue);
+    document.getElementById('regimeComponents').innerHTML =
+        `<span>SPY: ${semanticLabel(regime.SPY)}</span> <span class="muted-divider">|</span> ` +
+        `<span>QQQ: ${semanticLabel(regime.QQQ)}</span> <span class="muted-divider">|</span> ` +
+        `<span>VIX: ${semanticLabel(regime.VIX)}${regime.vix ? ` (${escapeHtml(regime.vix.toFixed(2))})` : ''}</span>`;
 
     const mtf = data.multi_timeframe || {};
-    document.getElementById('mtfAlignment').textContent = mtf.alignment || 'Unavailable';
+    const mtfValue = mtf.alignment || 'Unavailable';
+    const mtfElement = document.getElementById('mtfAlignment');
+    mtfElement.textContent = mtfValue;
+    applyStateClass(mtfElement, mtfValue);
     const timeframes = mtf.timeframes || {};
-    document.getElementById('mtfTimeframes').textContent =
-        `Weekly: ${timeframes.Weekly || 'Unavailable'} | Daily: ${timeframes.Daily || 'Unavailable'} | 4H: ${timeframes['4H'] || 'Unavailable'} | 1H: ${timeframes['1H'] || 'Unavailable'}`;
+    document.getElementById('mtfTimeframes').innerHTML =
+        `Weekly: ${semanticLabel(timeframes.Weekly)} <span class="muted-divider">|</span> ` +
+        `Daily: ${semanticLabel(timeframes.Daily)} <span class="muted-divider">|</span> ` +
+        `4H: ${semanticLabel(timeframes['4H'])} <span class="muted-divider">|</span> ` +
+        `1H: ${semanticLabel(timeframes['1H'])}`;
 
     const structure = data.market_structure || {};
-    document.getElementById('structureTrend').textContent = structure.trend || 'Unavailable';
-    document.getElementById('structureState').textContent = structure.structure || 'Unavailable';
+    const trendValue = structure.trend || 'Unavailable';
+    const trendElement = document.getElementById('structureTrend');
+    trendElement.textContent = trendValue;
+    applyStateClass(trendElement, trendValue);
+    const structureValue = structure.structure || 'Unavailable';
+    const structureElement = document.getElementById('structureState');
+    structureElement.textContent = structureValue;
+    applyStateClass(structureElement, structureValue);
     document.getElementById('trendLevels').textContent =
         `20 EMA: ${formatPrice(structure.ema20)} | 50 SMA: ${formatPrice(structure.sma50)} | 200 SMA: ${formatPrice(structure.sma200)}`;
 
     const momentum = data.momentum || {};
-    document.getElementById('momentumDetails').textContent =
-        `RSI: ${formatNumber(momentum.rsi)} (${momentum.rsi_direction || 'Unavailable'}) | MACD: ${momentum.macd || 'Unavailable'} | Reversal: ${momentum.reversal_confirmation || 'None'}`;
+    document.getElementById('momentumDetails').innerHTML =
+        `RSI: <strong>${escapeHtml(formatNumber(momentum.rsi))}</strong> ` +
+        `(${semanticLabel(momentum.rsi_direction)}) <span class="muted-divider">|</span> ` +
+        `MACD: ${semanticLabel(momentum.macd)} <span class="muted-divider">|</span> ` +
+        `Reversal: ${semanticLabel(momentum.reversal_confirmation || 'None')}`;
 
     const volume = data.volume_intelligence || {};
-    document.getElementById('volumeDetails').textContent =
-        `Relative volume: ${volume.relative_volume === null || volume.relative_volume === undefined ? 'N/A' : `${volume.relative_volume.toFixed(2)}x`} (${volume.status || 'Unavailable'}) | ${volume.pressure || 'Unavailable'}`;
+    document.getElementById('volumeDetails').innerHTML =
+        `Relative volume: <strong>${volume.relative_volume === null || volume.relative_volume === undefined ? '—' : `${volume.relative_volume.toFixed(2)}x`}</strong> ` +
+        `(${semanticLabel(volume.status)}) <span class="muted-divider">|</span> ` +
+        `${semanticLabel(volume.pressure)}`;
 
     const sector = data.sector_strength || {};
-    document.getElementById('sectorDetails').textContent =
+    document.getElementById('sectorDetails').innerHTML =
         sector.status === 'Unavailable'
-        ? 'Relative performance unavailable'
-        : `${sector.status} | 20D ticker: ${formatPercent(sector.ticker_20d)} | 20D SPY: ${formatPercent(sector.spy_20d)} | Relative: ${formatPercent(sector.relative)}`;
+        ? '<span class="state-unavailable">Relative performance unavailable</span>'
+        : `${semanticLabel(sector.status)} <span class="muted-divider">|</span> ` +
+          `20D ticker: <strong>${escapeHtml(formatPercent(sector.ticker_20d))}</strong> <span class="muted-divider">|</span> ` +
+          `20D SPY: <strong>${escapeHtml(formatPercent(sector.spy_20d))}</strong> <span class="muted-divider">|</span> ` +
+          `Relative: <strong>${escapeHtml(formatPercent(sector.relative))}</strong>`;
 
-    document.getElementById('supportResistance').textContent =
-        `Support: ${formatPrice(structure.support)} | Resistance: ${formatPrice(structure.resistance)} | Swing Low: ${formatPrice(structure.swing_low)} | Swing High: ${formatPrice(structure.swing_high)}`;
+    document.getElementById('supportResistance').innerHTML =
+        `Support: <strong class="state-bearish">${escapeHtml(formatPrice(structure.support))}</strong> <span class="muted-divider">|</span> ` +
+        `Resistance: <strong class="state-bullish">${escapeHtml(formatPrice(structure.resistance))}</strong> <span class="muted-divider">|</span> ` +
+        `Swing Low: ${escapeHtml(formatPrice(structure.swing_low))} <span class="muted-divider">|</span> ` +
+        `Swing High: ${escapeHtml(formatPrice(structure.swing_high))}`;
 
     const earningsRisk = data.earnings_risk || {};
-    document.getElementById('earningsRisk').textContent =
-        `${earningsRisk.risk || 'Unavailable'} | 30-day holding window${earningsRisk.date ? ` | Earnings: ${earningsRisk.date}` : ''}`;
+    document.getElementById('earningsRisk').innerHTML =
+        `${semanticLabel(earningsRisk.risk)} <span class="muted-divider">|</span> 30-day holding window` +
+        `${earningsRisk.date ? ` <span class="muted-divider">|</span> Earnings: ${escapeHtml(earningsRisk.date)}` : ''}`;
     
     // Market Outlook
     document.getElementById('sentiment').textContent = data.sentiment || 'N/A';
@@ -316,6 +345,43 @@ function showError(message) {
 }
 
 // Formatting functions
+function escapeHtml(value) {
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+function applyStateClass(element, value) {
+    element.classList.remove('state-bullish', 'state-bearish', 'state-neutral', 'state-unavailable');
+    const normalized = String(value || '').toLowerCase();
+    if (/bullish|uptrend|outperform|buying|rising|aligned bullish|high/.test(normalized)) {
+        element.classList.add('state-bullish');
+    } else if (/bearish|downtrend|underperform|selling|falling|aligned bearish|breakdown|^low$|negative/.test(normalized)) {
+        element.classList.add('state-bearish');
+    } else if (/neutral|mixed|range|balanced|elevated|unknown|normal|none/.test(normalized)) {
+        element.classList.add('state-neutral');
+    } else {
+        element.classList.add('state-unavailable');
+    }
+}
+
+function semanticLabel(value) {
+    const safeValue = escapeHtml(value || 'Unavailable');
+    const normalized = String(value || '').toLowerCase();
+    let state = 'state-unavailable';
+    if (/bullish|uptrend|outperform|buying|rising|aligned bullish|high|positive/.test(normalized)) {
+        state = 'state-bullish';
+    } else if (/bearish|downtrend|underperform|selling|falling|aligned bearish|breakdown|^low$|negative/.test(normalized)) {
+        state = 'state-bearish';
+    } else if (/neutral|mixed|range|balanced|elevated|unknown|normal|none/.test(normalized)) {
+        state = 'state-neutral';
+    }
+    return `<strong class="${state}">${safeValue}</strong>`;
+}
+
 function formatLevel(value, type) {
     if (value === null || value === undefined || isNaN(value)) {
         return '—';

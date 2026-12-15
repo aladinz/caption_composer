@@ -26,6 +26,40 @@ def history(direction, final_change, days_ago=1):
 
 
 class FalconOracleTests(unittest.TestCase):
+    def test_three_engine_separation_and_guard_authority(self):
+        stock = {
+            "trade_readiness": {
+                "ready": False,
+                "setup_type": "reversal",
+                "safeguards_failed": ["Technical or reversal confirmation"],
+            },
+            "market_regime": {"regime": "Neutral"},
+            "multi_timeframe": {"alignment": "Mixed"},
+            "market_structure": {"structure": "Range / mixed structure"},
+            "momentum": {"rsi_direction": "Rising", "macd": "Bullish"},
+            "volume_intelligence": {"pressure": "Balanced pressure"},
+            "sector_strength": {"status": "In line with SPY"},
+            "earnings_risk": {"risk": "Elevated", "news": "Mixed"},
+            "stale_data": True,
+            "entry_point": None,
+            "exit_point": None,
+            "stop_loss": None,
+            "reward_to_risk": None,
+        }
+        quantitative = CaptionComposer.build_quantitative_engine(stock)
+        ai = CaptionComposer.build_ai_interpretation(stock, quantitative, {"outlook": "Watch carefully."})
+        ceremonial = CaptionComposer.build_ceremonial_engine(
+            rsi=25, ticker="TEST", motif="Reflection", emoji="🪞",
+            archetype="observer", forecast_tone="Patience",
+            caption_echo="Listen.", quantitative=quantitative
+        )
+        self.assertEqual(quantitative["engine"], "Quantitative Engine")
+        self.assertFalse(ai["can_override_safeguards"])
+        self.assertFalse(ceremonial["can_override_safeguards"])
+        self.assertFalse(quantitative["safeguards"]["ready"])
+        self.assertIn("wait", ceremonial["wisdom"].lower())
+        self.assertTrue(any("safeguard" in risk.lower() for risk in ai["risks"]))
+
     def test_trade_readiness_grades_safeguards_and_setup_types(self):
         bull_plan = {
             "direction": "long", "reward_to_risk": 2.5,
@@ -274,6 +308,9 @@ class FalconOracleTests(unittest.TestCase):
         self.assertIn("grade", response.json["trade_readiness"])
         self.assertIn("breakdown", response.json["trade_readiness"])
         self.assertIn("mandatory_safeguards", response.json["trade_readiness"])
+        self.assertEqual(response.json["engine_outputs"]["authority"], "quantitative")
+        self.assertFalse(response.json["engine_outputs"]["ai_interpretation"]["can_override_safeguards"])
+        self.assertFalse(response.json["engine_outputs"]["ceremonial"]["can_override_safeguards"])
 
     def test_existing_cli_and_demo_work_with_simulated_data(self):
         data = CaptionComposer._generate_simulated_data("TEST")

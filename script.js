@@ -140,6 +140,24 @@ function displayResults(data) {
     document.getElementById('readinessSafeguards').textContent =
         `Passed: ${passed.length ? passed.join('; ') : 'none'} | Failed: ${failed.length ? failed.join('; ') : 'none'}`;
 
+    const engines = data.engine_outputs || {};
+    const quantitative = engines.quantitative || {};
+    const quantSafeguards = quantitative.safeguards || {};
+    document.getElementById('quantitativeEngine').textContent =
+        `Authority: Quantitative | Readiness: ${quantSafeguards.ready ? 'Ready' : 'Blocked'} | Failed safeguards: ${quantSafeguards.failed && quantSafeguards.failed.length ? quantSafeguards.failed.join('; ') : 'none'}`;
+
+    const ai = engines.ai_interpretation || {};
+    document.getElementById('aiOpportunities').textContent =
+        `Opportunities: ${(ai.opportunities || ['Unavailable']).join(' ')}`;
+    document.getElementById('aiRisks').textContent =
+        `Risks: ${(ai.risks || ['Unavailable']).join(' ')}`;
+    document.getElementById('aiConflicts').textContent =
+        `Conflicting signals: ${(ai.conflicts || ['Unavailable']).join(' ')}`;
+
+    const ceremonial = engines.ceremonial || {};
+    document.getElementById('ceremonialEngine').textContent =
+        `${ceremonial.emoji || ''} ${ceremonial.motif || 'Unknown'} — ${ceremonial.archetype || 'observer'} | ${ceremonial.wisdom || 'Patience before action.'}`;
+
     // Advanced intelligence
     const regime = data.market_regime || {};
     document.getElementById('regime').textContent = regime.regime || 'Unavailable';

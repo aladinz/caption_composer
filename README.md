@@ -248,6 +248,18 @@ Position sizing defaults to $100,000 account value and 1% risk. The web API acce
 `account_size` and `risk_percent` query parameters; the values are illustrative and
 are not personalized financial advice.
 
+## 🧠 Three Intelligence Engines
+
+- **Quantitative Engine:** Deterministic indicators, support/resistance, ATR, position sizing,
+  trade-readiness scores, and mandatory risk safeguards. It has sole authority.
+- **AI Interpretation & Insights Engine:** Explains opportunities, risks, and conflicting
+  signals in advisory language. It cannot change a score or remove a safeguard.
+- **Ceremonial Engine:** Generates archetypes, forecast tones, and poetic wisdom. It cannot
+  alter trade levels, readiness, or risk controls.
+
+The API exposes each engine separately under `engine_outputs`. The quantitative engine
+is always marked as authoritative, and the AI and ceremonial outputs remain advisory.
+
 ## 🏁 Trade Readiness Scoring
 
 Falcon Oracle scores each setup from 0 to 100 using transparent weights:

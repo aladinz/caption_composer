@@ -1265,6 +1265,124 @@ class CaptionComposer:
         }
 
     @staticmethod
+    def build_quantitative_engine(stock_data: Dict) -> Dict:
+        """Expose only deterministic facts, calculations, safeguards, and readiness."""
+        readiness = stock_data.get("trade_readiness") or {}
+        return {
+            "engine": "Quantitative Engine",
+            "indicators": {
+                "market_regime": stock_data.get("market_regime"),
+                "multi_timeframe": stock_data.get("multi_timeframe"),
+                "market_structure": stock_data.get("market_structure"),
+                "momentum": stock_data.get("momentum"),
+                "volume_intelligence": stock_data.get("volume_intelligence"),
+                "sector_strength": stock_data.get("sector_strength"),
+            },
+            "risk": {
+                "entry": stock_data.get("entry_point"),
+                "target": stock_data.get("exit_point"),
+                "stop_loss": stock_data.get("stop_loss"),
+                "risk_per_share": stock_data.get("risk_per_share"),
+                "reward_per_share": stock_data.get("reward_per_share"),
+                "reward_to_risk": stock_data.get("reward_to_risk"),
+                "position_shares": stock_data.get("position_shares"),
+                "position_value": stock_data.get("position_value"),
+                "downside": stock_data.get("downside_potential"),
+                "upside": stock_data.get("upside_potential"),
+                "invalidation": stock_data.get("invalidation"),
+                "earnings": stock_data.get("earnings_risk"),
+            },
+            "readiness": readiness,
+            "safeguards": {
+                "ready": readiness.get("ready", False),
+                "passed": readiness.get("safeguards_passed", []),
+                "failed": readiness.get("safeguards_failed", []),
+            },
+        }
+
+    @staticmethod
+    def build_ai_interpretation(stock_data: Dict, quantitative: Dict,
+                                outlook: Dict) -> Dict:
+        """Interpret quantitative facts; cannot change scores or safeguards."""
+        regime = (stock_data.get("market_regime") or {}).get("regime", "Unavailable")
+        mtf = (stock_data.get("multi_timeframe") or {}).get("alignment", "Unavailable")
+        structure = (stock_data.get("market_structure") or {}).get("structure", "Unavailable")
+        momentum = stock_data.get("momentum") or {}
+        volume = stock_data.get("volume_intelligence") or {}
+        sector = (stock_data.get("sector_strength") or {}).get("status", "Unavailable")
+        readiness = quantitative["readiness"]
+        opportunities = []
+        risks = []
+        conflicts = []
+
+        if readiness.get("setup_type") == "trend_continuation":
+            opportunities.append("The setup is aligned with a trend-continuation thesis.")
+        elif readiness.get("setup_type") == "reversal":
+            opportunities.append("The setup is classified as a reversal rather than a trend continuation.")
+        if momentum.get("rsi_direction") == "Rising" and momentum.get("macd") == "Bullish":
+            opportunities.append("RSI is rising and MACD is bullish.")
+        if volume.get("pressure") == "Buying pressure":
+            opportunities.append("Volume and close-location analysis indicate buying pressure.")
+        if sector != "Unavailable":
+            opportunities.append(f"Sector context is {sector.lower()}.")
+
+        if readiness.get("safeguards_failed"):
+            risks.append("Mandatory safeguards are not satisfied: " + "; ".join(readiness["safeguards_failed"]) + ".")
+        rr = stock_data.get("reward_to_risk")
+        if rr is not None and rr < 1:
+            risks.append("Reward-to-risk is below 1:1.")
+        if stock_data.get("stale_data"):
+            risks.append("Market data freshness is not dependable.")
+        earnings = (stock_data.get("earnings_risk") or {}).get("risk", "Unavailable")
+        if earnings in ("High", "Elevated"):
+            risks.append(f"Earnings risk is {earnings.lower()} within the holding window.")
+
+        if regime in ("Bullish", "Bearish") and mtf in ("Aligned Bullish", "Aligned Bearish"):
+            if (regime == "Bullish") != (mtf == "Aligned Bullish"):
+                conflicts.append("Market regime and multi-timeframe alignment conflict.")
+        if structure == "Range / mixed structure":
+            conflicts.append("Market structure is range-bound or mixed.")
+        if not opportunities:
+            opportunities.append("No strong opportunity theme is established by the current quantitative evidence.")
+        if not risks:
+            risks.append("No explicit weighted risk theme is active, but safeguards must remain enforced.")
+        if not conflicts:
+            conflicts.append("No major quantified regime-versus-timeframe conflict is detected.")
+
+        return {
+            "engine": "AI Interpretation & Insights Engine",
+            "status": "advisory",
+            "opportunities": opportunities,
+            "risks": risks,
+            "conflicts": conflicts,
+            "safeguard_authority": "Quantitative Engine",
+            "can_override_safeguards": False,
+            "summary": outlook.get("outlook", "Quantitative evidence is inconclusive."),
+        }
+
+    @staticmethod
+    def build_ceremonial_engine(rsi: float, ticker: str, motif: str,
+                                emoji: str, archetype: str, forecast_tone: str,
+                                caption_echo: str, quantitative: Dict) -> Dict:
+        """Generate philosophical output only after the quantitative result exists."""
+        ready = quantitative["safeguards"]["ready"]
+        return {
+            "engine": "Ceremonial Engine",
+            "status": "advisory",
+            "motif": motif,
+            "emoji": emoji,
+            "archetype": archetype,
+            "forecast_tone": forecast_tone,
+            "caption_echo": caption_echo,
+            "wisdom": (
+                "Let discipline precede action; wait for the quantified setup."
+                if not ready else
+                "Let clarity guide the ceremony, while the stop and invalidation remain absolute."
+            ),
+            "can_override_safeguards": False,
+        }
+
+    @staticmethod
     def generate_ai_insights(rsi: float, current_price: float, target_price: float,
                             consensus: str, upside_potential: float,
                             days_to_earnings: int, analyst_sentiment: str) -> str:
@@ -1522,6 +1640,21 @@ def generate_from_ticker(ticker: str, account_size: float = 100000.0,
     
     # Generate the caption echo
     caption_result = CaptionComposer.compose(ticker, rsi, forecast_tone)
+
+    quantitative_engine = CaptionComposer.build_quantitative_engine(stock_data)
+    ai_interpretation = CaptionComposer.build_ai_interpretation(
+        stock_data, quantitative_engine, outlook_data
+    )
+    ceremonial_engine = CaptionComposer.build_ceremonial_engine(
+        rsi=rsi,
+        ticker=ticker,
+        motif=caption_result["motif"],
+        emoji=caption_result["emoji"],
+        archetype=caption_result["archetype"],
+        forecast_tone=forecast_tone,
+        caption_echo=caption_result["caption_echo"],
+        quantitative=quantitative_engine,
+    )
     
     # Combine all data into comprehensive result
     result = {
@@ -1543,6 +1676,12 @@ def generate_from_ticker(ticker: str, account_size: float = 100000.0,
         "sector_strength": stock_data.get("sector_strength"),
         "earnings_risk": stock_data.get("earnings_risk"),
         "trade_readiness": stock_data.get("trade_readiness"),
+        "engine_outputs": {
+            "quantitative": quantitative_engine,
+            "ai_interpretation": ai_interpretation,
+            "ceremonial": ceremonial_engine,
+            "authority": "quantitative",
+        },
         
         # Analyst consensus
         "consensus_rating": stock_data.get("consensus_rating", "N/A"),

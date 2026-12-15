@@ -104,7 +104,7 @@ function displayResults(data) {
     document.getElementById('rewardPerShare').textContent = formatLevel(data.reward_per_share, 'price');
     document.getElementById('rewardRisk').textContent =
         data.reward_to_risk === null || data.reward_to_risk === undefined
-        ? '—'
+        ? 'Pending'
         : `${parseFloat(data.reward_to_risk).toFixed(2)}:1`;
     document.getElementById('atr').textContent = formatLevel(data.atr, 'price');
     document.getElementById('positionSize').textContent =
@@ -117,12 +117,21 @@ function displayResults(data) {
         data.levels_status || 'Pending confirmation';
     document.getElementById('levelsStatusReason').textContent =
         data.levels_reason || 'Strategic levels are held until a fresh bullish or bearish setup is confirmed.';
+    const levelsStatus = document.getElementById('levelsStatus');
+    levelsStatus.classList.remove('status-active', 'status-pending', 'status-avoided');
+    if (data.technical_confirmation === 'bullish' || data.technical_confirmation === 'bearish') {
+        levelsStatus.classList.add('status-active');
+    } else if (data.stale_data) {
+        levelsStatus.classList.add('status-avoided');
+    } else {
+        levelsStatus.classList.add('status-pending');
+    }
     [
         'entry', 'exit', 'stop', 'upside', 'downside',
         'riskPerShare', 'rewardPerShare', 'rewardRisk', 'atr'
     ].forEach(id => {
         const element = document.getElementById(id);
-        element.classList.toggle('pending', element.textContent === '—' || element.textContent === 'N/A');
+        element.classList.toggle('pending', element.textContent === 'Pending' || element.textContent === '—' || element.textContent === 'N/A');
     });
 
     const readiness = data.trade_readiness || {};
@@ -384,7 +393,7 @@ function semanticLabel(value) {
 
 function formatLevel(value, type) {
     if (value === null || value === undefined || isNaN(value)) {
-        return '—';
+        return 'Pending';
     }
     return type === 'percent' ? formatPercent(value) : formatPrice(value);
 }

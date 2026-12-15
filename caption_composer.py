@@ -9,7 +9,8 @@ Part of the TradeGPT-Aladdin mythic trading assistant.
 
 from typing import Dict, Tuple, Optional
 import random
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+import re
 
 
 class CaptionComposer:
@@ -75,7 +76,7 @@ class CaptionComposer:
         Fetch comprehensive stock data including price, RSI, analyst ratings,
         price targets, earnings date, and technical levels.
         
-        Uses yfinance library for free, real-time stock data.
+        Uses daily stock data from yfinance, which may be delayed.
         
         Args:
             ticker: Stock ticker symbol
@@ -87,24 +88,71 @@ class CaptionComposer:
             # Try using yfinance
             import yfinance as yf
             import pandas as pd
+            import time
             
-            # Fetch stock data
+            # Create ticker (newer version handles session automatically)
             stock = yf.Ticker(ticker)
-            hist = stock.history(period="3mo")  # Get 3 months of data for RSI calculation
-            info = stock.info
             
-            if hist.empty:
+            # Fetch historical data with retry logic
+            max_retries = 2
+            hist = None
+            for attempt in range(max_retries):
+                try:
+                    # Try different periods if 3mo fails
+                    periods = ["3mo", "1mo", "5d"] if attempt == 0 else ["5d", "1mo"]
+                    for period in periods:
+                        hist = stock.history(period=period, interval="1d")
+                        if not hist.empty:
+                            print(f"✅ Got {len(hist)} days of data for {ticker} (period={period})")
+                            break
+                    if hist is not None and not hist.empty:
+                        break
+                    time.sleep(1)
+                except Exception as e:
+                    if attempt < max_retries - 1:
+                        print(f"⚠️  Retry {attempt + 1}/{max_retries} for {ticker}...")
+                        time.sleep(1)
+                    else:
+                        print(f"⚠️  Failed after retries: {e}")
+
+            if hist is None or hist.empty:
                 print(f"⚠️  No data found for {ticker}. Using simulated data...")
                 return CaptionComposer._generate_simulated_data(ticker)
             
-            # Calculate RSI (14-period)
-            rsi = CaptionComposer.calculate_rsi(hist['Close'], period=14)
+            if len(hist) < 16:
+                raise ValueError("At least 16 daily bars are required for RSI and confirmation")
+
+            rsi = CaptionComposer.calculate_rsi(hist['Close'])
+            if pd.isna(rsi):
+                raise ValueError("RSI is unavailable for the retrieved price history")
+
+            # Get the most recent price (could be today's close or last available)
             current_price = hist['Close'].iloc[-1]
+            if not pd.notna(current_price) or not 0 < float(current_price) < float('inf'):
+                raise ValueError("Latest daily price is unavailable or invalid")
+            last_date = hist.index[-1].strftime('%Y-%m-%d')
+            print(f"💰 Current price for {ticker}: ${current_price:.2f} (as of {last_date})")
             
-            # Get analyst recommendations
-            consensus_rating = info.get('recommendationKey', 'N/A')
-            target_price = info.get('targetMeanPrice', None)
-            num_analysts = info.get('numberOfAnalystOpinions', 0)
+            fetched_at = datetime.now(timezone.utc)
+            bar_date = hist.index[-1].date()
+            local_today = fetched_at.astimezone(hist.index.tz).date() if hist.index.tz else None
+            stale = local_today is None or (local_today - bar_date).days > 3 or bar_date > local_today
+            confirmation = CaptionComposer.technical_confirmation(hist)
+
+            # Get analyst recommendations (with error handling)
+            consensus_rating = None
+            target_price = None
+            num_analysts = 0
+
+            try:
+                info = stock.info
+                if info and len(info) > 1:  # Check if info has actual data
+                    consensus_rating = info.get('recommendationKey')
+                    target_price = info.get('targetMeanPrice', None)
+                    num_analysts = info.get('numberOfAnalystOpinions', 0)
+                    print(f"📊 Analyst data: {consensus_rating}, target=${target_price}, analysts={num_analysts}")
+            except Exception as e:
+                print(f"⚠️  Could not fetch analyst data (will use defaults): {str(e)[:100]}")
             
             # Get earnings date
             earnings_date = None
@@ -124,22 +172,26 @@ class CaptionComposer:
                             next_earnings_ts = pd.Timestamp(next_earnings)
                             now_ts = pd.Timestamp.now()
                             days_to_earnings = (next_earnings_ts - now_ts).days
+                            print(f"📅 Earnings: {earnings_date} ({days_to_earnings} days)")
             except Exception as e:
-                print(f"⚠️  Error getting earnings data: {e}")
-                import traceback
-                traceback.print_exc()
+                print(f"⚠️  Error getting earnings data: {str(e)[:100]}")
+
+            # Fetch recent news
+            news_summary = CaptionComposer.fetch_news_summary(stock, ticker)
             
             # Calculate support and resistance levels (simple pivot points)
             entry_exit = CaptionComposer.calculate_entry_exit_points(
                 hist, current_price, rsi
-            )
+            ) if confirmation == "bullish" and not stale else {
+                "entry": None, "exit": None, "stop_loss": None, "upside_potential": None
+            }
             
             return {
                 "ticker": ticker.upper(),
-                "price": round(current_price, 2),
-                "rsi": round(rsi, 2),
+                "price": round(float(current_price), 2),
+                "rsi": round(float(rsi), 2),
                 "consensus_rating": consensus_rating,
-                "target_price": round(target_price, 2) if target_price else None,
+                "target_price": round(float(target_price), 2) if target_price else None,
                 "num_analysts": num_analysts,
                 "earnings_date": earnings_date,
                 "days_to_earnings": days_to_earnings,
@@ -147,7 +199,12 @@ class CaptionComposer:
                 "exit_point": entry_exit["exit"],
                 "stop_loss": entry_exit["stop_loss"],
                 "upside_potential": entry_exit["upside_potential"],
-                "data_source": "yfinance"
+                "news_summary": news_summary,
+                "data_source": "Yahoo Finance via yfinance",
+                "fetched_at": fetched_at.isoformat(),
+                "market_data_as_of": last_date,
+                "stale_data": stale,
+                "technical_confirmation": confirmation,
             }
             
         except ImportError:
@@ -162,6 +219,168 @@ class CaptionComposer:
             return CaptionComposer._generate_simulated_data(ticker)
     
     @staticmethod
+    def fetch_news_summary(stock, ticker: str) -> Dict:
+        """
+        Fetch recent news headlines for the stock and create a summary.
+        Filters for ticker-specific news only.
+
+        Args:
+            stock: yfinance Ticker object
+            ticker: Stock ticker symbol
+
+        Returns:
+            Dictionary with news summary data
+        """
+        try:
+            # Get company name for better filtering
+            company_name = None
+            try:
+                info = stock.info
+                company_name = (info.get('shortName') or
+                               info.get('longName') or
+                               info.get('name', '')).lower()
+                if company_name:
+                    # Remove common suffixes for better matching
+                    company_name = company_name.replace(' inc.', '').replace(' corp.', '').replace(' ltd.', '').replace(' plc', '').strip()
+                    print(f"📰 Company name for filtering: {company_name}")
+            except Exception as e:
+                print(f"⚠️  Company name unavailable for news filtering: {e}")
+
+            # Try to get news
+            news = stock.news
+
+            # Debug: Check what we got
+            if news:
+                print(f"📰 Raw news data type for {ticker}: {type(news)}, length: {len(news) if hasattr(news, '__len__') else 'N/A'}")
+
+            if not news or len(news) == 0:
+                print(f"📰 No recent news found for {ticker}")
+                return {
+                    "headlines": [],
+                    "summary": f"No recent news available for {ticker}",
+                    "sentiment": "Unavailable"
+                }
+
+            # Get headlines and filter for relevance
+            headlines = []
+            ticker_upper = ticker.upper()
+            ticker_lower = ticker.lower()
+
+            for item in news[:15]:  # Check more items to find relevant ones
+                # News data might be nested in 'content'
+                content = item.get('content') if isinstance(item.get('content'), dict) else item
+
+                # Handle different possible key names
+                title = (content.get('title') or
+                        content.get('headline') or
+                        content.get('text') or
+                        item.get('title') or
+                        item.get('headline') or
+                        'News Update')
+
+                publisher = content.get('provider') or content.get('publisher') or item.get('publisher')
+
+                # Extract publisher name if it's a dict
+                if isinstance(publisher, dict):
+                    publisher = publisher.get('displayName', 'Market Source')
+                elif not publisher:
+                    publisher = 'Market Source'
+
+                link = (content.get('canonicalUrl', {}).get('url') if isinstance(content.get('canonicalUrl'), dict) else
+                       content.get('link') or
+                       content.get('url') or
+                       item.get('link') or
+                       item.get('url') or '')
+
+                # Check if this news is relevant to the ticker
+                title_lower = title.lower() if title else ''
+                is_relevant = False
+
+                # Check for ticker symbol or company name in title
+                if ticker_upper in title or ticker_lower in title_lower:
+                    is_relevant = True
+                elif company_name and any(word in title_lower for word in company_name.split() if len(word) > 3):
+                    is_relevant = True
+                elif any(keyword in title_lower for keyword in [
+                    'dow futures', 'stock index', 'market futures', 'nasdaq futures',
+                    's&p futures', 'general market', 'broad market'
+                ]):
+                    # Explicitly exclude general market news
+                    is_relevant = False
+
+                # Only add if we have a valid title and it's relevant
+                if title and title != 'News Update' and len(title) > 10 and is_relevant:
+                    headline = {
+                        "title": title,
+                        "publisher": publisher,
+                        "link": link,
+                        "timestamp": content.get('pubDate') or content.get('providerPublishTime') or item.get('providerPublishTime')
+                    }
+                    headlines.append(headline)
+                    print(f"✅ Added relevant headline: {title[:60]}... from {publisher}")
+
+                    # Stop after finding 5 relevant headlines
+                    if len(headlines) >= 5:
+                        break
+
+            if len(headlines) == 0:
+                print(f"📰 No {ticker}-specific headlines found (only general market news)")
+                return {
+                    "headlines": [],
+                    "summary": f"No {ticker}-specific news available (only general market updates found)",
+                    "sentiment": "Unavailable"
+                }
+
+            # Create a brief summary from headlines
+            if len(headlines) >= 3:
+                summary = f"Latest: {headlines[0]['title'][:80]}..."
+            elif len(headlines) >= 1:
+                summary = f"{headlines[0]['title'][:100]}..."
+            else:
+                summary = "No recent news available"
+
+            sentiment = CaptionComposer.classify_news_sentiment(headlines)
+
+            print(f"📰 Found {len(headlines)} {ticker}-specific news items (sentiment: {sentiment})")
+
+            return {
+                "headlines": headlines,
+                "summary": summary,
+                "sentiment": sentiment,
+                "count": len(headlines)
+            }
+
+        except Exception as e:
+            print(f"⚠️  Error fetching news for {ticker}: {str(e)[:100]}")
+            return {
+                "headlines": [],
+                "summary": "Recent news data unavailable",
+                "sentiment": "Unavailable"
+            }
+
+    @staticmethod
+    def classify_news_sentiment(headlines) -> str:
+        """Classify headline keywords; this is a heuristic, not language understanding."""
+        positive = {'surge', 'surges', 'gain', 'gains', 'growth', 'profit', 'profits',
+                    'beat', 'beats', 'strong', 'buy', 'upgrade', 'upgraded', 'rally',
+                    'bullish', 'rise', 'rises', 'jump', 'jumps', 'soar', 'outperform'}
+        negative = {'fall', 'falls', 'fell', 'drop', 'drops', 'loss', 'losses', 'miss',
+                    'misses', 'weak', 'sell', 'downgrade', 'downgraded', 'decline',
+                    'declines', 'bearish', 'concern', 'risk', 'warning', 'plunge',
+                    'tumble', 'crash', 'underperform'}
+        words = set(re.findall(r"\b[a-z]+\b", " ".join(
+            headline['title'].lower() for headline in headlines
+        )))
+        has_positive, has_negative = bool(words & positive), bool(words & negative)
+        if has_positive and has_negative:
+            return "Mixed"
+        if has_positive:
+            return "Positive"
+        if has_negative:
+            return "Negative"
+        return "Neutral"
+
+    @staticmethod
     def _generate_simulated_data(ticker: str) -> Dict:
         """Generate simulated data when real data is unavailable."""
         import hashlib
@@ -173,17 +392,45 @@ class CaptionComposer:
             "ticker": ticker.upper(),
             "price": round(simulated_price, 2),
             "rsi": round(simulated_rsi, 2),
-            "consensus_rating": "hold",
-            "target_price": round(simulated_price * 1.15, 2),
-            "num_analysts": 10,
+            "consensus_rating": None,
+            "target_price": None,
+            "num_analysts": 0,
             "earnings_date": "N/A",
             "days_to_earnings": None,
-            "entry_point": round(simulated_price * 0.98, 2),
-            "exit_point": round(simulated_price * 1.10, 2),
-            "stop_loss": round(simulated_price * 0.95, 2),
-            "upside_potential": 15.0,
-            "data_source": "simulated"
+            "entry_point": None,
+            "exit_point": None,
+            "stop_loss": None,
+            "upside_potential": None,
+            "data_source": "simulated",
+            "fetched_at": datetime.now(timezone.utc).isoformat(),
+            "market_data_as_of": None,
+            "stale_data": True,
+            "technical_confirmation": "none",
         }
+
+    @staticmethod
+    def technical_confirmation(hist) -> str:
+        """Confirm an RSI recovery with a break of the previous daily bar."""
+        import pandas as pd
+
+        if len(hist) < 16:
+            return "none"
+        index_tz = hist.index.tz
+        if index_tz is None:
+            return "none"
+        today = datetime.now(index_tz).date()
+        if hist.index[-1].date() >= today:
+            return "none"
+        previous_rsi = CaptionComposer.calculate_rsi(hist['Close'].iloc[:-1])
+        current_rsi = CaptionComposer.calculate_rsi(hist['Close'])
+        previous, current = hist.iloc[-2], hist.iloc[-1]
+        if pd.isna(previous_rsi) or pd.isna(current_rsi):
+            return "none"
+        if previous_rsi < 30 <= current_rsi and current['Close'] > previous['High']:
+            return "bullish"
+        if previous_rsi > 70 >= current_rsi and current['Close'] < previous['Low']:
+            return "bearish"
+        return "none"
     
     @staticmethod
     def calculate_entry_exit_points(hist, current_price: float, rsi: float) -> Dict:
@@ -283,6 +530,8 @@ class CaptionComposer:
         loss = (-delta.where(delta < 0, 0)).rolling(window=period).mean()
         
         # Calculate RS and RSI
+        if gain.iloc[-1] == 0 and loss.iloc[-1] == 0:
+            return 50.0
         rs = gain / loss
         rsi = 100 - (100 / (1 + rs))
         
@@ -312,21 +561,21 @@ class CaptionComposer:
         else:
             price_vs_target = 0
         
-        # Analyze trend
+        # RSI describes momentum, not a confirmed price trend.
         if rsi < 30:
-            trend = "Oversold Reversal Zone"
-            trend_emoji = "📉→📈"
+            trend = "Oversold RSI"
+            trend_emoji = "📉"
         elif rsi < 40:
-            trend = "Accumulation Phase"
+            trend = "Weak RSI"
             trend_emoji = "🔄"
         elif rsi < 50:
-            trend = "Consolidation Range"
+            trend = "RSI below midpoint"
             trend_emoji = "↔️"
         elif rsi < 60:
-            trend = "Bullish Momentum Building"
+            trend = "RSI above midpoint"
             trend_emoji = "📈"
         elif rsi < 70:
-            trend = "Strong Uptrend"
+            trend = "Elevated RSI"
             trend_emoji = "🚀"
         else:
             trend = "Overbought Territory"
@@ -337,23 +586,28 @@ class CaptionComposer:
             analyst_sentiment = "Bullish"
         elif consensus in ['strong_sell', 'sell']:
             analyst_sentiment = "Bearish"
+        elif not consensus or consensus == "N/A":
+            analyst_sentiment = "Unavailable"
         else:
             analyst_sentiment = "Neutral"
         
         # RSI sentiment
         if rsi < 35:
-            rsi_sentiment = "Oversold (Contrarian Bullish)"
+            rsi_sentiment = "Low RSI; reversal unconfirmed"
         elif rsi < 50:
             rsi_sentiment = "Neutral to Bearish"
         elif rsi < 65:
             rsi_sentiment = "Neutral to Bullish"
         else:
-            rsi_sentiment = "Overbought (Contrarian Bearish)"
+            rsi_sentiment = "High RSI; reversal unconfirmed"
         
         # Combined sentiment
-        if analyst_sentiment == "Bullish" and rsi < 60:
+        confirmation = stock_data.get('technical_confirmation', 'none')
+        trustworthy = (not stock_data.get('stale_data', True)
+                       and stock_data.get('data_source') in ('Yahoo Finance via yfinance', 'yfinance'))
+        if trustworthy and analyst_sentiment == "Bullish" and confirmation == "bullish":
             overall_sentiment = "🟢 Bullish Alignment"
-        elif analyst_sentiment == "Bearish" and rsi > 50:
+        elif trustworthy and analyst_sentiment == "Bearish" and confirmation == "bearish":
             overall_sentiment = "🔴 Bearish Alignment"
         elif (analyst_sentiment == "Bullish" and rsi >= 70) or (analyst_sentiment == "Bearish" and rsi <= 30):
             overall_sentiment = "🟡 Conflicting Signals"
@@ -361,30 +615,18 @@ class CaptionComposer:
             overall_sentiment = "⚪ Neutral Watch"
         
         # Strategic outlook
-        if rsi < 30 and price_vs_target > 10:
-            outlook = "Compelling value opportunity at oversold levels with analyst support"
-            action = "Strong Buy on weakness"
-        elif rsi < 30:
-            outlook = "Oversold bounce candidate, but verify fundamental catalyst"
-            action = "Scale in cautiously"
-        elif 30 <= rsi < 50 and price_vs_target > 15:
-            outlook = "Healthy consolidation with significant upside to target"
-            action = "Accumulate on dips"
-        elif 30 <= rsi < 50:
-            outlook = "Consolidating in neutral zone, await confirmation"
-            action = "Wait for setup"
-        elif 50 <= rsi < 70 and upside_potential > 8:
-            outlook = "Bullish momentum with favorable risk/reward"
-            action = "Enter with conviction"
-        elif 50 <= rsi < 70:
-            outlook = "Trending higher, consider trailing stops"
-            action = "Hold or take partials"
-        elif rsi >= 70 and price_vs_target < -5:
-            outlook = "Overbought and above analyst targets - caution warranted"
-            action = "Take profits"
+        if not trustworthy:
+            outlook = "Market data is stale, simulated, or of unknown freshness; confirmation cannot be relied upon."
+            action = "Wait for fresh data"
+        elif confirmation == "bullish":
+            outlook = "RSI recovered above 30 and the daily close exceeded the previous high; monitor the setup."
+            action = "Consider a long setup"
+        elif confirmation == "bearish":
+            outlook = "RSI fell below 70 and the daily close broke the previous low; monitor the setup."
+            action = "Consider reducing long exposure"
         else:
-            outlook = "Extended move, consider profit-taking or wait for pullback"
-            action = "Reduce or wait"
+            outlook = "No confirmed RSI recovery and previous-bar price break on a completed daily bar."
+            action = "Wait for confirmation"
         
         # Earnings catalyst warning
         earnings_warning = ""
@@ -392,6 +634,12 @@ class CaptionComposer:
             earnings_warning = "⚠️ Earnings imminent - elevated volatility expected"
         elif days_to_earnings is not None and 8 <= days_to_earnings <= 14:
             earnings_warning = "📅 Earnings approaching - monitor closely"
+
+        # Generate AI Insights
+        ai_insights = CaptionComposer.generate_ai_insights(
+            rsi, current_price, target_price, consensus,
+            upside_potential, days_to_earnings, analyst_sentiment
+        )
         
         return {
             "outlook": outlook,
@@ -402,8 +650,36 @@ class CaptionComposer:
             "rsi_sentiment": rsi_sentiment,
             "action": action,
             "earnings_warning": earnings_warning,
-            "price_vs_target": round(price_vs_target, 1) if price_vs_target else None
+            "price_vs_target": round(price_vs_target, 1) if target_price and current_price > 0 else None,
+            "ai_insights": ai_insights
         }
+
+    @staticmethod
+    def generate_ai_insights(rsi: float, current_price: float, target_price: float,
+                            consensus: str, upside_potential: float,
+                            days_to_earnings: int, analyst_sentiment: str) -> str:
+        """
+        Generate AI-powered insights and recommendations based on multiple data points.
+
+        Args:
+            rsi: Current RSI value
+            current_price: Current stock price
+            target_price: Analyst target price
+            consensus: Analyst consensus rating
+            upside_potential: Percentage upside potential
+            days_to_earnings: Days until next earnings
+            analyst_sentiment: Bullish/Bearish/Neutral
+
+        Returns:
+            AI-generated insight string
+        """
+        insights = ["RSI alone does not confirm a reversal"]
+        if target_price and current_price > 0:
+            price_gap = (target_price - current_price) / current_price * 100
+            insights.append(f"Long-term analyst target is {price_gap:+.1f}% from the latest price, not a swing target")
+        if days_to_earnings is not None and 0 <= days_to_earnings <= 7:
+            insights.append("Earnings are approaching; volatility may increase")
+        return ". ".join(insights) + "."
     
     @staticmethod
     def generate_forecast_tone(rsi: float, ticker: str, stock_data: Dict = None) -> str:
@@ -418,99 +694,18 @@ class CaptionComposer:
         Returns:
             Poetic forecast tone string with strategic nuance
         """
-        # Get market outlook if data available
-        if stock_data:
-            outlook_data = CaptionComposer.analyze_market_outlook(stock_data, rsi)
-            sentiment = outlook_data['overall_sentiment']
-            
-            # Enhanced tones based on combined signals
-            if rsi < 30:
-                if "Bullish" in sentiment:
-                    tones = [
-                        "Deep value emerging from shadows, patience rewarded",
-                        "Oversold whispers of reversal, strategic accumulation beckons",
-                        "Market fear creates opportunity, silence before the surge",
-                        "Contrarian clarity in capitulation, foundation for ascent"
-                    ]
-                else:
-                    tones = [
-                        "Reflective stillness with patient observation",
-                        "Deep introspection meets strategic pause",
-                        "Caution in oversold territory, await confirmation",
-                        "Silence before clarity, patience before action"
-                    ]
-            elif rsi < 50:
-                if "Bullish" in sentiment:
-                    tones = [
-                        "Strategic clarity with cinematic rhythm, momentum gathering",
-                        "Balanced discipline meets bullish conviction",
-                        "Patient alignment with analyst optimism, confluence building",
-                        "Consolidation before expansion, spring coiling"
-                    ]
-                else:
-                    tones = [
-                        "Neutral consolidation, strategic patience required",
-                        "Balanced discipline with focused observation",
-                        "Patient alignment awaiting clearer catalyst",
-                        "Measured caution in transitional phase"
-                    ]
-            elif rsi < 70:
-                if "Bullish" in sentiment:
-                    tones = [
-                        "Clear signal alignment with precision, trend confirmed",
-                        "Strategic clarity meets confident execution, ride the wave",
-                        "Vision crystallizing into powerful momentum",
-                        "Bullish confluence with technical strength, trust the trend"
-                    ]
-                else:
-                    tones = [
-                        "Momentum strong but mixed signals, trailing stops advised",
-                        "Technical strength with fundamental caution",
-                        "Rising price meets analyst skepticism, stay nimble",
-                        "Clear trend but approach targets, consider scaling"
-                    ]
-            else:  # RSI >= 70
-                if "Bearish" in sentiment or "Conflicting" in sentiment:
-                    tones = [
-                        "Overbought euphoria meets reality check, caution warranted",
-                        "Extended rally with warning signs, profit-taking zone",
-                        "Fire peaks but oxygen thins, strategic exit considered",
-                        "Powerful surge approaching exhaustion, lock in gains"
-                    ]
-                else:
-                    tones = [
-                        "Momentum surge with disciplined conviction, strength on strength",
-                        "Fire meets focus in perfect timing, let winners run",
-                        "Powerful surge with analyst support, managed aggression",
-                        "Overbought but supported, tight stops on continued strength"
-                    ]
+        if rsi < 30:
+            tones = ["Reflective stillness with patient observation",
+                     "Silence before clarity, patience before action"]
+        elif rsi < 50:
+            tones = ["Balanced discipline with focused intention",
+                     "Patient alignment awaiting confluence"]
+        elif rsi < 70:
+            tones = ["Strategic clarity with cinematic rhythm",
+                     "Measured observation meets disciplined focus"]
         else:
-            # Fallback to simpler tones if no data available
-            if rsi < 30:
-                tones = [
-                    "Reflective stillness with patient observation",
-                    "Deep introspection meets strategic pause",
-                    "Silence before clarity, patience before action"
-                ]
-            elif rsi < 50:
-                tones = [
-                    "Strategic clarity with cinematic rhythm",
-                    "Balanced discipline with focused intention",
-                    "Patient alignment awaiting confluence"
-                ]
-            elif rsi < 70:
-                tones = [
-                    "Clear signal alignment with precision",
-                    "Strategic clarity meets confident execution",
-                    "Vision crystallizing into momentum"
-                ]
-            else:
-                tones = [
-                    "Momentum surge with disciplined conviction",
-                    "Fire meets focus in perfect timing",
-                    "Powerful surge with strategic clarity"
-                ]
-        
+            tones = ["Fire meets focus, patience before action",
+                     "Momentum observed with disciplined reflection"]
         return random.choice(tones)
     
     @staticmethod
@@ -721,6 +916,10 @@ def generate_from_ticker(ticker: str) -> Dict[str, str]:
         # Market data
         "price": stock_data.get("price"),
         "data_source": stock_data.get("data_source", "unknown"),
+        "fetched_at": stock_data.get("fetched_at"),
+        "market_data_as_of": stock_data.get("market_data_as_of"),
+        "stale_data": stock_data.get("stale_data", True),
+        "technical_confirmation": stock_data.get("technical_confirmation", "none"),
         
         # Analyst consensus
         "consensus_rating": stock_data.get("consensus_rating", "N/A"),
@@ -741,10 +940,12 @@ def generate_from_ticker(ticker: str) -> Dict[str, str]:
         "sentiment": outlook_data.get("overall_sentiment"),
         "trend": outlook_data.get("trend"),
         "trend_emoji": outlook_data.get("trend_emoji"),
-        "analyst_view": outlook_data.get("analyst_view"),
-        "rsi_signal": outlook_data.get("rsi_signal"),
+        "analyst_view": outlook_data.get("analyst_sentiment"),
+        "rsi_signal": outlook_data.get("rsi_sentiment"),
         "recommended_action": outlook_data.get("action"),
         "outlook_description": outlook_data.get("outlook"),
+        "ai_insights": outlook_data.get("ai_insights"),
+        "news_summary": stock_data.get("news_summary"),
         "forecast_tone": forecast_tone,
         "earnings_warning": outlook_data.get("earnings_warning"),
     }
@@ -758,7 +959,7 @@ def interactive_mode():
     Prompts the user for ticker symbol and automatically fetches comprehensive trading intelligence.
     """
     print("=" * 80)
-    print("✨ Caption Composer - TradeGPT-Aladdin Trading Intelligence ✨")
+    print("✨ Falcon Oracle 2.0 - Market Intelligence · Strategic Wisdom · Trading Discipline ✨")
     print("=" * 80)
     print()
     print("Welcome, Trader. Let us weave your market moment into myth.")
@@ -822,16 +1023,21 @@ def interactive_mode():
             print(f"║ Current Price:        ${price} (simulated) {'':<39} ║")
         print(f"║ RSI (14-period):      {rsi:<58} ║")
         print(f"║ Motif:                {result['emoji']} {result['motif']} ({result['archetype']}) {'':<42} ║")
+        print(f"  Source: {data_source}; market bar: {stock_data.get('market_data_as_of') or 'unknown'}")
+        print(f"  Retrieved (UTC): {stock_data.get('fetched_at') or 'unknown'}")
+        print("  Analyst and earnings observation timestamps: unavailable.")
+        if stock_data.get("stale_data", True):
+            print("  ⚠️ Market data is stale, simulated, or of unknown age; do not act on it.")
         
         # Analyst Intelligence Section
         print("╟" + "─" * 78 + "╢")
         print(f"║ {'🎯 ANALYST CONSENSUS':^76} ║")
         print("╟" + "─" * 78 + "╢")
-        consensus_display = consensus.upper() if consensus != "N/A" else "N/A"
+        consensus_display = consensus.upper() if consensus else "N/A"
         print(f"║ Rating:               {consensus_display:<58} ║")
         if target_price:
             upside_to_target = ((target_price - price) / price * 100) if price > 0 else 0
-            print(f"║ Price Target:         ${target_price} ({upside_to_target:+.1f}%) {'':<40} ║")
+            print(f"║ Long-term target:     ${target_price} ({upside_to_target:+.1f}%) {'':<40} ║")
         else:
             print(f"║ Price Target:         N/A{'':<56} ║")
         print(f"║ Analysts Covering:    {num_analysts:<58} ║")
@@ -852,17 +1058,17 @@ def interactive_mode():
         
         # Technical Levels Section
         print("╟" + "─" * 78 + "╢")
-        print(f"║ {'🎲 RECOMMENDED LEVELS':^76} ║")
+        print(f"║ {'🎲 ILLUSTRATIVE SWING LEVELS (NOT ORDERS)':^76} ║")
         print("╟" + "─" * 78 + "╢")
         if entry_point:
             print(f"║ Entry Point:          ${entry_point:<56} ║")
         else:
-            print(f"║ Entry Point:          Wait for pullback (RSI overbought){'':<25} ║")
+            print(f"║ Entry Point:          Unavailable without fresh bullish confirmation{'':<15} ║")
         if exit_point:
             print(f"║ Exit Target:          ${exit_point:<56} ║")
         if stop_loss:
             print(f"║ Stop Loss:            ${stop_loss:<56} ║")
-        if upside > 0:
+        if upside is not None and upside > 0:
             print(f"║ Upside Potential:     {upside}%{'':<56} ║")
         
         # Market Outlook Section
@@ -955,8 +1161,7 @@ def interactive_mode():
         print()
         
         if data_source == "simulated":
-            print("⚠️  Note: Using simulated data. Install yfinance for real market data:")
-            print("   pip install yfinance pandas")
+            print("⚠️  Note: Live data could not be retrieved; all prices and RSI are simulated.")
             print()
         
         print("✨ May your trades be guided by wisdom, not whim. ✨")
@@ -1015,6 +1220,11 @@ def demo_mode():
             # Display compact intelligence
             print(f"{'─' * 80}")
             print(f"🎯 {result['ticker']} - ${stock_data['price']} | RSI: {stock_data['rsi']}")
+            print(f"   Source: {stock_data.get('data_source', 'unknown')} | "
+                  f"Bar: {stock_data.get('market_data_as_of') or 'unknown'} | "
+                  f"Retrieved: {stock_data.get('fetched_at') or 'unknown'}")
+            if stock_data.get('stale_data', True):
+                print("   ⚠️ Stale, simulated, or unknown-age market data")
             print(f"{result['emoji']} {result['motif']}: \"{result['caption_echo']}\"")
             print()
             
@@ -1023,11 +1233,11 @@ def demo_mode():
             print(f"   → {outlook_data['action']}")
             print()
             
-            if stock_data.get('consensus_rating') != 'N/A':
+            if stock_data.get('consensus_rating') and stock_data['consensus_rating'] != 'N/A':
                 print(f"   Analyst Rating: {stock_data['consensus_rating'].upper()}", end="")
                 if stock_data.get('target_price'):
                     upside = ((stock_data['target_price'] - stock_data['price']) / stock_data['price'] * 100)
-                    print(f" | Target: ${stock_data['target_price']} ({upside:+.1f}%)")
+                    print(f" | Long-term analyst target: ${stock_data['target_price']} ({upside:+.1f}%)")
                 else:
                     print()
             
@@ -1037,7 +1247,7 @@ def demo_mode():
                     print(f"   {outlook_data['earnings_warning']}")
             
             if stock_data.get('entry_point'):
-                print(f"   Entry: ${stock_data['entry_point']} | Exit: ${stock_data['exit_point']} | Stop: ${stock_data['stop_loss']}")
+                print(f"   Illustrative swing entry: ${stock_data['entry_point']} | Exit: ${stock_data['exit_point']} | Stop: ${stock_data['stop_loss']}")
                 print(f"   Upside Potential: {stock_data['upside_potential']}%")
             
             print()

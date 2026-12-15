@@ -4,7 +4,7 @@ Example usage of Caption Composer with comprehensive trading intelligence.
 This demonstrates how to integrate Caption Composer into your own trading tools.
 """
 
-from caption_composer import generate_from_ticker, CaptionComposer
+from caption_composer import generate_caption_echo, CaptionComposer
 
 def analyze_portfolio(tickers):
     """Analyze a portfolio of stocks and generate trading intelligence."""
@@ -27,13 +27,18 @@ def analyze_portfolio(tickers):
                 continue
             
             # Generate poetic caption
-            result = generate_from_ticker(ticker)
+            result = generate_caption_echo(ticker, stock_data=stock_data)
             
             # Get market outlook
             outlook = CaptionComposer.analyze_market_outlook(stock_data, stock_data['rsi'])
             
             # Display summary
             print(f"\n🎯 {result['ticker']} - ${stock_data['price']}")
+            print(f"   Source: {stock_data.get('data_source', 'unknown')} | "
+                  f"Bar: {stock_data.get('market_data_as_of') or 'unknown'} | "
+                  f"Retrieved: {stock_data.get('fetched_at') or 'unknown'}")
+            if stock_data.get('stale_data', True):
+                print("   ⚠️ Stale, simulated, or unknown-age data")
             print(f"{result['emoji']} {result['motif']}: \"{result['caption_echo']}\"")
             print()
             
@@ -49,7 +54,7 @@ def analyze_portfolio(tickers):
             print("📈 Market Intelligence:")
             print(f"   RSI: {stock_data['rsi']} ({result['motif']} zone)")
             
-            if stock_data['consensus_rating'] != 'N/A':
+            if stock_data['consensus_rating'] and stock_data['consensus_rating'] != 'N/A':
                 rating = stock_data['consensus_rating'].upper().replace('_', ' ')
                 print(f"   Analyst Rating: {rating}")
                 
@@ -57,7 +62,7 @@ def analyze_portfolio(tickers):
                     current = stock_data['price']
                     target = stock_data['target_price']
                     upside = ((target - current) / current * 100)
-                    print(f"   Price Target: ${target} ({upside:+.1f}% from current)")
+                    print(f"   Long-term Analyst Target: ${target} ({upside:+.1f}% from current)")
             
             # Earnings
             if stock_data['days_to_earnings'] is not None and stock_data['days_to_earnings'] >= 0:
@@ -65,7 +70,7 @@ def analyze_portfolio(tickers):
             
             # Trading levels
             print()
-            print("🎲 Strategic Trading Levels:")
+            print("🎲 Illustrative Swing Levels (not orders):")
             if stock_data['entry_point']:
                 entry = stock_data['entry_point']
                 exit_target = stock_data['exit_point']
@@ -82,7 +87,7 @@ def analyze_portfolio(tickers):
                 reward_risk = upside / risk if risk > 0 else 0
                 print(f"   Reward-to-Risk Ratio: {reward_risk:.2f}:1")
             else:
-                print("   ⚠️  Wait for pullback (RSI overbought)")
+                print("   ⚠️  No fresh bullish confirmation")
             
         except Exception as e:
             print(f"❌ Error analyzing {ticker}: {e}")
@@ -140,7 +145,7 @@ def find_best_opportunity(tickers):
     
     if opportunities:
         best = opportunities[0]
-        result = generate_from_ticker(best['ticker'])
+        result = generate_caption_echo(best['ticker'], stock_data=best['data'])
         
         print(f"🏆 Best Opportunity: {best['ticker']}")
         print(f"{result['emoji']} {result['motif']}: \"{result['caption_echo']}\"")

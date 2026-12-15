@@ -1,18 +1,22 @@
-# 🎭 Caption Composer - TradeGPT-Aladdin Trading Intelligence
+# 🦅 Falcon Oracle 2.0
 
-A ceremonial trading intelligence tool that transforms market signals into poetic wisdom while providing comprehensive market intelligence including analyst ratings, price targets, earnings dates, strategic entry/exit points, and AI-powered recommendations.
+**Market Intelligence · Strategic Wisdom · Trading Discipline**
+
+A ceremonial trading intelligence tool that transforms market signals into poetic wisdom, with analyst context, earnings dates, illustrative swing levels, and rule-based guidance.
 
 **Available as both a modern web interface and command-line tool.**
 
 ## ✨ Features
 
 ### **Comprehensive Trading Intelligence**
-- 📊 **Real-Time Market Data**: Automatic price and RSI calculation
+- 📊 **Daily Market Data**: Latest available Yahoo Finance daily bar and RSI calculation
 - 🎯 **Analyst Consensus**: Ratings (Buy/Hold/Sell) and price targets
 - 📅 **Earnings Calendar**: Next earnings date and countdown
-- 🎲 **Strategic Levels**: Calculated entry/exit points and stop losses
-- 📈 **Technical Analysis**: RSI-based motifs and ATR-based risk management
-- 🔮 **Market Outlook**: Intelligent sentiment analysis combining RSI + analyst views
+- 🎲 **Illustrative Swing Levels**: Hypothetical levels after bullish confirmation
+- 📈 **Technical Analysis**: RSI motifs and previous-bar price confirmation
+- 🔮 **Market Outlook**: Rule-based guidance and analyst context
+- 📰 **News**: Headline keyword sentiment with publication timestamps when available
+- 🕒 **Data Provenance**: Source, retrieval time, bar date, and freshness warnings
 - 🎭 **Enhanced Forecast Tones**: Context-aware poetic tones based on market conditions
 
 ### **Poetic Motifs**
@@ -41,7 +45,7 @@ run_web.bat
 Then open your browser to: **http://localhost:5000**
 
 The web interface provides:
-- 🎨 **Modern, clean design** with real-time updates
+- 🎨 **Modern, clean design** with on-demand updates
 - 📊 **Visual data presentation** with all metrics at a glance
 - ✨ **Interactive experience** - just type a ticker and analyze
 - 📱 **Responsive design** - works on desktop and mobile
@@ -98,7 +102,7 @@ Simply run the module and enter a ticker symbol to get comprehensive trading int
 python caption_composer.py
 ```
 
-**Example output:**
+**Illustrative output after confirmed bullish setup (values are examples):**
 ```
 ╔══════════════════════════════════════════════════════════════════════════════╗
 ║                     TRADING INTELLIGENCE - NVDA                              ║
@@ -112,7 +116,7 @@ python caption_composer.py
 ║ 🎯 ANALYST CONSENSUS                                                         ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ Rating:               STRONG_BUY                                             ║
-║ Price Target:         $218.51 (+19.3%)                                       ║
+║ Long-term target:     $218.51 (+19.3%)                                       ║
 ║ Analysts Covering:    54                                                     ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ 📅 EARNINGS CALENDAR                                                         ║
@@ -120,7 +124,7 @@ python caption_composer.py
 ║ Next Earnings:        2025-02-26                                             ║
 ║ Days Until:           129 days                                               ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
-║ 🎲 RECOMMENDED LEVELS                                                        ║
+║ 🎲 ILLUSTRATIVE SWING LEVELS (NOT ORDERS)                                    ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ Entry Point:          $185.05                                                ║
 ║ Exit Target:          $205.40                                                ║
@@ -141,7 +145,7 @@ See example outputs with comprehensive trading intelligence:
 python caption_composer.py --demo
 ```
 
-**Example output:**
+**Illustrative output after confirmed bullish setup (values are examples):**
 ```
 🔮 Generating trading intelligence for NVDA...
 
@@ -149,7 +153,7 @@ python caption_composer.py --demo
 🎯 NVDA - $183.22 | RSI: 51.53
 🧭 Clarity: "I trusted the signal that others couldn't see."
 
-   Analyst Rating: STRONG_BUY | Target: $218.51 (+19.3%)
+   Analyst Rating: STRONG_BUY | Long-term analyst target: $218.51 (+19.3%)
    Next Earnings: 2025-02-26 (129 days)
    Entry: $185.05 | Exit: $205.40 | Stop: $174.26
    Upside Potential: 11.0%
@@ -183,7 +187,9 @@ result = generate_caption_echo(
 
 ## 📊 Output Format
 
-Each analysis returns comprehensive trading intelligence:
+Each analysis returns trading intelligence. Swing fields are `None` unless
+fresh bullish technical confirmation is present; simulated data has no analyst
+target or swing levels.
 
 ```python
 {
@@ -191,6 +197,11 @@ Each analysis returns comprehensive trading intelligence:
     "ticker": "NVDA",
     "price": 183.22,
     "rsi": 51.53,
+    "data_source": "Yahoo Finance via yfinance",
+    "market_data_as_of": "2025-02-25",
+    "fetched_at": "2025-02-26T14:00:00+00:00",
+    "stale_data": False,
+    "technical_confirmation": "bullish",
     
     # Analyst Intelligence
     "consensus_rating": "strong_buy",
@@ -218,90 +229,26 @@ Each analysis returns comprehensive trading intelligence:
 
 ## 🔮 Market Outlook Analysis
 
-The enhanced outlook engine analyzes multiple signals to provide strategic guidance:
+RSI extremes alone do not predict a reversal or justify a trade. Bullish confirmation
+requires the prior 14-period RSI below 30, the latest RSI at least 30, and the
+latest daily close above the previous day's high. Bearish confirmation requires
+the prior RSI above 70, the latest RSI at most 70, and the close below the
+previous day's low. The latest bar must be from an earlier date in the exchange's
+timezone; today's potentially incomplete bar is never used for confirmation.
+Without confirmation, the outlook is watch-only. Stale, simulated, and
+unknown-age data never produce actionable guidance.
 
-### Sentiment Analysis
-Combines **analyst consensus** with **RSI positioning** to determine overall market sentiment:
-
-- 🟢 **Bullish Alignment**: Analysts bullish + RSI < 60 (favorable setup)
-- 🔴 **Bearish Alignment**: Analysts bearish + RSI > 50 (caution advised)
-- 🟡 **Conflicting Signals**: Technical vs. fundamental divergence
-- ⚪ **Neutral Watch**: Mixed or unclear signals
-
-### Trend Detection
-Based on RSI zones with directional indicators:
-
-| RSI Range | Trend | Emoji | Market Phase |
-|-----------|-------|-------|--------------|
-| < 30 | Oversold Reversal Zone | 📉→📈 | Potential bounce |
-| 30-40 | Accumulation Phase | 🔄 | Smart money buying |
-| 40-50 | Consolidation Range | ↔️ | Neutral sideways |
-| 50-60 | Bullish Momentum Building | 📈 | Early uptrend |
-| 60-70 | Strong Uptrend | 🚀 | Momentum confirmed |
-| > 70 | Overbought Territory | ⚠️ | Caution zone |
-
-### Strategic Recommendations
-
-Context-aware action recommendations based on combined signals:
-
-**Bullish Setups:**
-- "Strong Buy on weakness" - Oversold + analyst support
-- "Accumulate on dips" - Consolidation with upside potential
-- "Enter with conviction" - Momentum + favorable R/R
-
-**Caution Zones:**
-- "Take profits" - Overbought + above targets
-- "Reduce or wait" - Extended move warning
-- "Scale in cautiously" - Oversold without clear catalyst
-
-**Neutral:**
-- "Wait for setup" - Unclear signals
-- "Hold or take partials" - Trending but approaching resistance
-
-### Enhanced Forecast Tones
-
-Poetic tones now adapt to market conditions:
-
-**Bullish Alignment Examples:**
-- "Bullish confluence with technical strength, trust the trend"
-- "Strategic clarity meets confident execution, ride the wave"
-- "Deep value emerging from shadows, patience rewarded"
-
-**Conflicting Signals Examples:**
-- "Overbought euphoria meets reality check, caution warranted"
-- "Momentum strong but mixed signals, trailing stops advised"
-- "Rising price meets analyst skepticism, stay nimble"
-
-**Neutral/Caution Examples:**
-- "Balanced discipline with focused observation"
-- "Consolidation before expansion, spring coiling"
-- "Measured caution in transitional phase"
-
-### Example Outlook Output
-
-```
-🔮 MARKET OUTLOOK
-   Sentiment:       🟢 Bullish Alignment
-   Trend:           📈 Bullish Momentum Building
-   Analyst View:    Bullish
-   RSI Signal:      Neutral to Bullish
-   
-   Recommended Action:   Enter with conviction
-   Outlook:              Bullish momentum with favorable risk/reward
-   
-   Forecast Tone: "Bullish confluence with technical strength, trust the trend"
-```
+Analyst targets are longer-term estimates, not short-term swing exits or
+technical confirmation. News sentiment is a simple headline-keyword heuristic:
+positive and negative terms together are Mixed; neither is Neutral. It cannot
+interpret negation or context, and unavailable news is not treated as neutral.
 
 ## 🎲 Strategic Level Calculation
 
-Entry/exit points are calculated using:
-- **Support/Resistance**: 20-day high/low levels
-- **ATR (Average True Range)**: For dynamic stop loss placement
-- **RSI Strategy**:
-  - RSI < 30: Entry near current price (oversold bounce)
-  - RSI 30-50: Wait for pullback before entry
-  - RSI 50-70: Enter with momentum, tight stops
-  - RSI > 70: Take profits or wait (overbought)
+Illustrative long-side entry, exit, and stop levels use recent high/low pivots
+and fixed price offsets. They are shown only with fresh bullish confirmation,
+are not orders or guaranteed outcomes, and are separate from analyst targets.
+The historical strategy does not currently use its calculated ATR for stops.
 
 ## 🎨 Caption Examples
 
@@ -346,15 +293,19 @@ Caption Composer is part of the **TradeGPT-Aladdin** mythic trading assistant. I
 
 ### Entry/Exit Point Calculation
 - **Support/Resistance**: Based on 20-day high/low
-- **Stop Loss**: ATR-based (Average True Range over 14 periods)
-- **Risk Management**: Dynamic positioning based on RSI zones
+- **Stop Loss**: Pivot and fixed-offset based, not ATR-based
+- **Risk Management**: Illustrative only; confirm suitability independently
 - **Upside Calculation**: Percentage gain from entry to exit target
 
 ### Data Sources
-- **Market Data**: Yahoo Finance via yfinance
-- **Analyst Ratings**: Aggregated consensus from multiple sources
-- **Earnings Calendar**: Corporate earnings schedule
-- **Price Targets**: Mean analyst price target
+- **Market Data, Analyst Ratings, Earnings and News**: Yahoo Finance via yfinance.
+  The daily bar date and UTC retrieval timestamp are shown. Data may be delayed;
+  a bar older than three calendar days (or dated in the future) is flagged stale.
+  Bars without an exchange timezone are also treated as unknown-age. This simple
+  threshold does not account for market holidays. Analyst and earnings
+  observation timestamps are not supplied, so their freshness is unknown. News
+  headlines older than seven calendar days are marked possibly stale; missing or
+  future publication timestamps are marked unknown.
 
 ## 📚 Example Applications
 
@@ -387,11 +338,8 @@ print(f"Entry: {result['caption_echo']}")
 
 ## 🎯 Analyst Rating Mappings
 
-- **STRONG_BUY**: High conviction upside
-- **BUY**: Positive outlook, accumulate
-- **HOLD**: Neutral, maintain position
-- **SELL**: Reduce exposure
-- **STRONG_SELL**: High conviction downside
+These are third-party consensus labels, not instructions: **STRONG_BUY**,
+**BUY**, **HOLD**, **SELL**, and **STRONG_SELL**.
 
 ## 📊 Example Output Comparison
 
@@ -401,7 +349,7 @@ TSLA | RSI: 48.87
 🧘 Patience: "I held my ground while others chased shadows."
 ```
 
-**After (Comprehensive Intelligence):**
+**After (illustrative confirmed setup):**
 ```
 🎯 TSLA - $439.31 | RSI: 48.87
 🧘 Patience: "I held my ground while others chased shadows."
@@ -416,11 +364,11 @@ TSLA | RSI: 48.87
 ## 📝 Notes
 
 - **RSI Calculation**: Uses 14-period RSI from 3 months of historical data
-- **Data Source**: Real-time data via yfinance (Yahoo Finance)
-- **Fallback**: If data fetch fails, generates simulated data for demonstration
+- **Data Source**: Daily bars via yfinance (Yahoo Finance); not guaranteed real-time
+- **Fallback**: If data fetch fails, clearly marked simulated data is shown for demonstration; no action or swing levels are issued
 - **Extensible**: Easy to add new motifs, captions, or tone resonance patterns
 - **Rate Limits**: Yahoo Finance has no official rate limits, but be respectful
-- **Update Frequency**: Data is fetched in real-time on each request
+- **Update Frequency**: Data is requested on each analysis; upstream data may be delayed
 
 ## �️ Troubleshooting
 

@@ -3,15 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Caption Composer - TradeGPT-Aladdin</title>
+    <title>Falcon Oracle 2.0</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
     <div class="container">
         <!-- Header -->
         <header class="header">
-            <h1 class="title">🎭 Caption Composer</h1>
-            <p class="subtitle">TradeGPT-Aladdin Trading Intelligence</p>
+            <h1 class="title">🦅 Falcon Oracle 2.0</h1>
+            <p class="subtitle">Market Intelligence · Strategic Wisdom · Trading Discipline</p>
         </header>
 
         <!-- Search Section -->
@@ -52,7 +52,7 @@
                         <span class="value" id="ticker">-</span>
                     </div>
                     <div class="info-item">
-                        <span class="label">Current Price</span>
+                        <span class="label">Latest Daily Bar Price</span>
                         <span class="value" id="price">-</span>
                     </div>
                     <div class="info-item">
@@ -64,6 +64,9 @@
                         <span class="value" id="motif">-</span>
                     </div>
                 </div>
+                <p id="dataProvenance" class="data-provenance"></p>
+                <p id="dataWarning" class="data-warning hidden" role="status"></p>
+                <p class="data-provenance">Analyst and earnings observation times are not provided by Yahoo Finance; their freshness is unknown. News publication times are shown when available.</p>
             </div>
 
             <!-- Analyst Consensus Card -->
@@ -75,7 +78,7 @@
                         <span class="value rating" id="rating">-</span>
                     </div>
                     <div class="info-item">
-                        <span class="label">Price Target</span>
+                        <span class="label">Long-Term Analyst Target</span>
                         <span class="value" id="target">-</span>
                     </div>
                     <div class="info-item">
@@ -102,14 +105,15 @@
 
             <!-- Strategic Levels Card -->
             <div class="card">
-                <h2 class="card-title">🎲 Strategic Levels</h2>
+                <h2 class="card-title">🎲 Illustrative Swing Levels</h2>
+                <p class="data-provenance">Hypothetical levels, not orders. Available only after fresh bullish confirmation; not analyst targets.</p>
                 <div class="info-grid">
                     <div class="info-item">
                         <span class="label">Entry Point</span>
                         <span class="value entry" id="entry">-</span>
                     </div>
                     <div class="info-item">
-                        <span class="label">Exit Target</span>
+                        <span class="label">Short-Term Swing Exit</span>
                         <span class="value exit" id="exit">-</span>
                     </div>
                     <div class="info-item">
@@ -141,6 +145,23 @@
                     </div>
                     <div class="outlook-description">
                         <p id="outlook">-</p>
+                    </div>
+                    <div class="ai-insights">
+                        <div class="ai-insights-header">
+                            <span class="ai-icon">🤖</span>
+                            <strong>Rule-Based Insights</strong>
+                        </div>
+                        <p id="aiInsights">-</p>
+                    </div>
+                    <div class="news-summary">
+                        <div class="news-header">
+                            <span class="news-icon">📰</span>
+                            <strong>Recent News</strong>
+                            <span class="news-sentiment" id="newsSentiment">-</span>
+                        </div>
+                        <p id="newsSummary" class="news-text">-</p>
+                        <p class="data-provenance">Keyword-based sentiment is approximate; it does not understand context or negation.</p>
+                        <div id="newsHeadlines" class="news-headlines"></div>
                     </div>
                     <div class="forecast-tone">
                         <p id="forecastTone">-</p>

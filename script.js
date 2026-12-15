@@ -67,6 +67,11 @@ function displayResults(data) {
     document.getElementById('price').textContent = formatPrice(data.price);
     document.getElementById('rsi').textContent = formatNumber(data.rsi);
     document.getElementById('motif').textContent = `${data.emoji} ${data.motif} (${data.archetype})`;
+    document.getElementById('dataProvenance').textContent =
+        `Source: ${data.data_source || 'Unknown'} | Daily bar date: ${data.market_data_as_of || 'Unknown'} | Retrieved: ${data.fetched_at || 'Unknown'}`;
+    const dataWarning = document.getElementById('dataWarning');
+    dataWarning.textContent = 'Warning: market data is stale, simulated, or of unknown age. Do not rely on its signals.';
+    dataWarning.classList.toggle('hidden', data.stale_data === false);
     
     // Analyst Consensus
     const rating = document.getElementById('rating');
@@ -94,6 +99,66 @@ function displayResults(data) {
     document.getElementById('trend').textContent = data.trend || 'N/A';
     document.getElementById('action').textContent = data.recommended_action || 'N/A';
     document.getElementById('outlook').textContent = data.outlook_description || 'N/A';
+    document.getElementById('aiInsights').textContent = data.ai_insights || 'Analyzing market conditions...';
+
+    // News Summary
+    if (data.news_summary) {
+        document.getElementById('newsSentiment').textContent = data.news_summary.sentiment || 'N/A';
+        document.getElementById('newsSummary').textContent = data.news_summary.summary || 'No recent news';
+
+        // Display headlines if available
+        const headlinesContainer = document.getElementById('newsHeadlines');
+        headlinesContainer.innerHTML = '';
+
+        if (data.news_summary.headlines && data.news_summary.headlines.length > 0) {
+            const headlinesList = document.createElement('ul');
+            headlinesList.className = 'headlines-list';
+
+            // Show top 3 headlines
+            data.news_summary.headlines.slice(0, 3).forEach(headline => {
+                const li = document.createElement('li');
+                if (headline.link && /^https?:\/\//i.test(headline.link)) {
+                    const a = document.createElement('a');
+                    a.href = headline.link;
+                    a.target = '_blank';
+                    a.rel = 'noopener noreferrer';
+                    a.textContent = headline.title;
+                    a.className = 'headline-link';
+                    li.appendChild(a);
+                } else {
+                    li.textContent = headline.title;
+                }
+
+                if (headline.publisher) {
+                    const publisher = document.createElement('span');
+                    publisher.className = 'publisher';
+                    publisher.textContent = ` - ${headline.publisher}`;
+                    li.appendChild(publisher);
+                }
+                const published = document.createElement('span');
+                published.className = 'publisher';
+                const date = headline.timestamp
+                    ? new Date(typeof headline.timestamp === 'number' ? headline.timestamp * 1000 : headline.timestamp)
+                    : null;
+                if (!date || Number.isNaN(date.getTime()) || date.getTime() > Date.now()) {
+                    published.textContent = ' · Publication time unknown';
+                } else {
+                    const stale = Date.now() - date.getTime() > 7 * 24 * 60 * 60 * 1000;
+                    published.textContent = ` · ${date.toISOString()}${stale ? ' (possibly stale)' : ''}`;
+                }
+                li.appendChild(published);
+
+                headlinesList.appendChild(li);
+            });
+
+            headlinesContainer.appendChild(headlinesList);
+        } else {
+            document.getElementById('newsSentiment').textContent = 'Unavailable';
+            document.getElementById('newsSummary').textContent = 'News data unavailable';
+            document.getElementById('newsHeadlines').innerHTML = '';
+        }
+    }
+
     document.getElementById('forecastTone').textContent = data.forecast_tone || 'N/A';
     
     // Poetic Caption

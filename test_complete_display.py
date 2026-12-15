@@ -16,7 +16,7 @@ stock_data = CaptionComposer.fetch_stock_data(ticker)
 
 rsi = stock_data["rsi"]
 price = stock_data.get("price", 0.0)
-consensus = stock_data.get("consensus_rating", "N/A")
+consensus = stock_data.get("consensus_rating") or "N/A"
 target_price = stock_data.get("target_price")
 num_analysts = stock_data.get("num_analysts", 0)
 earnings_date = stock_data.get("earnings_date")

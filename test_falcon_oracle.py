@@ -1,0 +1,153 @@
+import unittest
+import io
+import runpy
+from contextlib import redirect_stdout
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
+
+import pandas as pd
+
+from caption_composer import CaptionComposer, generate_from_ticker, interactive_mode, demo_mode
+from app import app
+
+
+def history(direction, final_change, days_ago=1):
+    closes = [100 + direction * i for i in range(15)]
+    closes.append(closes[-1] + final_change)
+    last_day = datetime.now(timezone.utc).date() - timedelta(days=days_ago)
+    return pd.DataFrame(
+        {
+            "Close": closes,
+            "High": [price + 0.5 for price in closes],
+            "Low": [price - 0.5 for price in closes],
+        },
+        index=pd.date_range(end=pd.Timestamp(last_day, tz="UTC"), periods=len(closes)),
+    )
+
+
+class FalconOracleTests(unittest.TestCase):
+    def test_confirmation_requires_rsi_recovery_and_price_break(self):
+        bullish = history(-1, 15)
+        bearish = history(1, -15)
+        self.assertEqual(CaptionComposer.technical_confirmation(bullish), "bullish")
+        self.assertEqual(CaptionComposer.technical_confirmation(bearish), "bearish")
+        bullish.iloc[-2, bullish.columns.get_loc("High")] = 200
+        bearish.iloc[-2, bearish.columns.get_loc("Low")] = 1
+        self.assertEqual(CaptionComposer.technical_confirmation(bullish), "none")
+        self.assertEqual(CaptionComposer.technical_confirmation(bearish), "none")
+        self.assertEqual(CaptionComposer.technical_confirmation(history(-1, 15, 0)), "none")
+        self.assertEqual(CaptionComposer.technical_confirmation(bullish.iloc[-10:]), "none")
+        naive = history(-1, 15)
+        naive.index = naive.index.tz_localize(None)
+        self.assertEqual(CaptionComposer.technical_confirmation(naive), "none")
+
+    def test_extremes_and_stale_or_simulated_data_never_trigger_actions(self):
+        for rsi in (20, 80):
+            data = {"price": 100, "target_price": 150, "consensus_rating": "buy",
+                    "data_source": "Yahoo Finance via yfinance", "stale_data": False}
+            self.assertEqual(CaptionComposer.analyze_market_outlook(data, rsi)["action"],
+                             "Wait for confirmation")
+        for source, stale in (("simulated", False), ("unknown", False),
+                              ("Yahoo Finance via yfinance", True)):
+            data = {"data_source": source, "stale_data": stale,
+                    "technical_confirmation": "bullish"}
+            self.assertEqual(CaptionComposer.analyze_market_outlook(data, 45)["action"],
+                             "Wait for fresh data")
+        data = {"data_source": "Yahoo Finance via yfinance", "stale_data": False,
+                "technical_confirmation": "bearish"}
+        self.assertEqual(CaptionComposer.analyze_market_outlook(data, 65)["action"],
+                         "Consider reducing long exposure")
+
+    def test_news_classification_and_unavailable(self):
+        classify = lambda *titles: CaptionComposer.classify_news_sentiment(
+            [{"title": title} for title in titles]
+        )
+        self.assertEqual(classify("Company beats estimates"), "Positive")
+        self.assertEqual(classify("Company misses estimates"), "Negative")
+        self.assertEqual(classify("Company beats estimates", "Company faces loss"), "Mixed")
+        self.assertEqual(classify("Company announces conference"), "Neutral")
+        self.assertEqual(classify("Company underperform outlook"), "Negative")
+        self.assertEqual(classify("Company outline"), "Neutral")
+        class UnavailableNews:
+            info = {}
+
+            @property
+            def news(self):
+                raise RuntimeError("unavailable")
+
+        self.assertEqual(CaptionComposer.fetch_news_summary(UnavailableNews(), "TEST")["sentiment"],
+                         "Unavailable")
+        class AvailableNews:
+            info = {}
+            news = [
+                {"content": {"title": "TEST beats estimates", "provider": {"displayName": "Example"},
+                             "pubDate": "2020-01-01T00:00:00Z"}},
+                {"content": {"title": "TEST reports loss", "provider": {"displayName": "Example"}}},
+            ]
+
+        news = CaptionComposer.fetch_news_summary(AvailableNews(), "TEST")
+        self.assertEqual(news["sentiment"], "Mixed")
+        self.assertEqual(news["headlines"][0]["publisher"], "Example")
+        self.assertEqual(news["headlines"][0]["timestamp"], "2020-01-01T00:00:00Z")
+
+    def test_fetch_provenance_levels_and_api(self):
+        class Stock:
+            info = {"recommendationKey": "buy", "targetMeanPrice": 150}
+            calendar = {}
+            news = []
+
+            def __init__(self, bars):
+                self.bars = bars
+
+            def history(self, **kwargs):
+                return self.bars
+
+        with patch("yfinance.Ticker", return_value=Stock(history(-1, 15))):
+            data = CaptionComposer.fetch_stock_data("TEST")
+        self.assertEqual(data["technical_confirmation"], "bullish")
+        self.assertIsNotNone(data["entry_point"])
+        self.assertFalse(data["stale_data"])
+        self.assertTrue(data["fetched_at"])
+        self.assertTrue(data["market_data_as_of"])
+
+        invalid = history(-1, 15)
+        invalid.iloc[-1, invalid.columns.get_loc("Close")] = float("nan")
+        with patch("yfinance.Ticker", return_value=Stock(invalid)):
+            self.assertEqual(CaptionComposer.fetch_stock_data("TEST")["data_source"], "simulated")
+
+        for days_ago, expected_stale in ((3, False), (4, True)):
+            with patch("yfinance.Ticker", return_value=Stock(history(-1, 15, days_ago))):
+                dated = CaptionComposer.fetch_stock_data("TEST")
+            self.assertEqual(dated["stale_data"], expected_stale)
+            self.assertEqual(dated["entry_point"] is None, expected_stale)
+
+        with patch("caption_composer.CaptionComposer.fetch_stock_data", return_value=data):
+            result = generate_from_ticker("TEST")
+            self.assertEqual(result["target_price"], 150)
+            self.assertEqual(result["market_data_as_of"], data["market_data_as_of"])
+            response = app.test_client().get("/api/caption/TEST")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["technical_confirmation"], "bullish")
+        self.assertEqual(response.json["recommended_action"], "Consider a long setup")
+
+    def test_existing_cli_and_demo_work_with_simulated_data(self):
+        data = CaptionComposer._generate_simulated_data("TEST")
+        with patch.object(CaptionComposer, "fetch_stock_data", return_value=data), \
+                patch("builtins.input", side_effect=["TEST", "n"]), \
+                redirect_stdout(io.StringIO()) as output:
+            interactive_mode()
+        self.assertIn("simulated", output.getvalue())
+        self.assertIn("Wait for fresh data", output.getvalue())
+        self.assertNotIn("An error occurred", output.getvalue())
+        with patch.object(CaptionComposer, "fetch_stock_data", return_value=data), \
+                redirect_stdout(io.StringIO()) as output:
+            demo_mode()
+            for name in ("test_features", "test_complete_display", "test_formatting",
+                         "test_interactive_flow", "test_outlook"):
+                runpy.run_module(name, run_name="__main__")
+        self.assertNotIn("Could not generate intelligence", output.getvalue())
+        self.assertNotIn("FAIL", output.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

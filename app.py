@@ -60,15 +60,15 @@ def health_check():
     """Health check endpoint"""
     return jsonify({
         'status': 'healthy',
-        'service': 'Caption Composer API',
-        'version': '2.1'
+        'service': 'Falcon Oracle API',
+        'version': '2.0'
     })
 
 if __name__ == '__main__':
     print("\n" + "="*80)
-    print("🪔 TradeGPT-Aladdin Web Interface")
+    print("🦅 Falcon Oracle 2.0")
     print("="*80)
-    print("\n📊 Serving live market data with poetic intelligence")
+    print("\n📊 Serving market data with poetic intelligence")
     print("🌐 Access at: http://localhost:5000")
     print("💡 API Endpoint: http://localhost:5000/api/caption/<TICKER>")
     print("\nPress Ctrl+C to stop the server\n")

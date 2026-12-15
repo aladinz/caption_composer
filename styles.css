@@ -292,6 +292,122 @@ body {
     line-height: 1.6;
 }
 
+.data-provenance {
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    margin-top: 12px;
+    line-height: 1.5;
+}
+
+.data-warning {
+    color: #fbbf24;
+    margin-top: 12px;
+    font-weight: 600;
+}
+
+.ai-insights {
+    padding: 16px;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.05), rgba(99, 102, 241, 0.05));
+    border-radius: 8px;
+    border: 1px solid rgba(16, 185, 129, 0.2);
+    border-left: 4px solid var(--success-color);
+}
+
+.ai-insights-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    color: var(--success-color);
+    font-size: 0.95rem;
+}
+
+.ai-icon {
+    font-size: 1.2rem;
+}
+
+.ai-insights p {
+    color: var(--text-primary);
+    font-size: 0.95rem;
+    line-height: 1.6;
+    margin: 0;
+}
+
+.news-summary {
+    padding: 16px;
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.05), rgba(139, 92, 246, 0.05));
+    border-radius: 8px;
+    border: 1px solid rgba(99, 102, 241, 0.2);
+    border-left: 4px solid var(--primary-color);
+}
+
+.news-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    color: var(--primary-color);
+    font-size: 0.95rem;
+}
+
+.news-icon {
+    font-size: 1.2rem;
+}
+
+.news-sentiment {
+    margin-left: auto;
+    padding: 4px 12px;
+    background: rgba(99, 102, 241, 0.1);
+    border-radius: 12px;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.news-text {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    line-height: 1.5;
+    margin-bottom: 12px;
+}
+
+.news-headlines {
+    margin-top: 12px;
+}
+
+.headlines-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.headlines-list li {
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    font-size: 0.85rem;
+    line-height: 1.4;
+}
+
+.headlines-list li:last-child {
+    border-bottom: none;
+}
+
+.headline-link {
+    color: var(--text-primary);
+    text-decoration: none;
+    transition: color 0.2s ease;
+}
+
+.headline-link:hover {
+    color: var(--primary-color);
+    text-decoration: underline;
+}
+
+.publisher {
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+    font-style: italic;
+}
+
 .forecast-tone {
     padding: 16px;
     background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(139, 92, 246, 0.1));

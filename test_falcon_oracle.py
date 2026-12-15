@@ -26,6 +26,16 @@ def history(direction, final_change, days_ago=1):
 
 
 class FalconOracleTests(unittest.TestCase):
+    def test_pending_confirmation_explanation_is_specific(self):
+        hist = history(-1, 15)
+        hist.iloc[-1, hist.columns.get_loc("Close")] = 115
+        status = CaptionComposer.describe_confirmation_status(hist, 47.3, "none")
+        self.assertEqual(status["status"], "pending")
+        self.assertIn("47.30", status["reason"])
+        self.assertIn("neither", status["reason"].lower())
+        confirmed = CaptionComposer.describe_confirmation_status(hist, 31.0, "bullish")
+        self.assertEqual(confirmed["status"], "active")
+
     def test_unconfirmed_levels_keep_atr_and_pending_status(self):
         hist = history(-1, 15)
         plan = CaptionComposer.calculate_entry_exit_points(
@@ -323,6 +333,7 @@ class FalconOracleTests(unittest.TestCase):
         self.assertTrue(data["market_data_as_of"])
         self.assertIn("levels_status", data)
         self.assertIn("levels_reason", data)
+        self.assertIn("confirmation_status", data)
         self.assertIn("market_regime", data)
         self.assertIn("multi_timeframe", data)
         self.assertIn("market_structure", data)

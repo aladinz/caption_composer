@@ -140,6 +140,9 @@ class CaptionComposer:
             local_today = fetched_at.astimezone(hist.index.tz).date() if hist.index.tz else None
             stale = local_today is None or (local_today - bar_date).days > 3 or bar_date > local_today
             confirmation = CaptionComposer.technical_confirmation(hist)
+            confirmation_status = CaptionComposer.describe_confirmation_status(
+                hist, float(rsi), confirmation
+            )
             market_structure = CaptionComposer.analyze_market_structure(hist)
             momentum = CaptionComposer.analyze_momentum(hist)
             volume_intelligence = CaptionComposer.analyze_volume(hist)
@@ -242,8 +245,7 @@ class CaptionComposer:
                 levels_reason = "Strategic levels are held until fresh daily data is available."
             elif confirmation not in ("bullish", "bearish"):
                 levels_status = "Pending confirmation"
-                levels_reason = ("No entry/target/stop plan is published until the "
-                                 "completed-bar RSI and price-break confirmation is satisfied.")
+                levels_reason = confirmation_status["reason"]
             else:
                 levels_status = "Confirmation active"
                 levels_reason = f"{confirmation.title()} setup; levels are illustrative and not orders."
@@ -290,6 +292,7 @@ class CaptionComposer:
                 "trade_direction": entry_exit["direction"],
                 "levels_status": levels_status,
                 "levels_reason": levels_reason,
+                "confirmation_status": confirmation_status,
                 "news_summary": news_summary,
                 "data_source": "Yahoo Finance via yfinance",
                 "fetched_at": fetched_at.isoformat(),
@@ -513,6 +516,11 @@ class CaptionComposer:
             "trade_direction": "none",
             "levels_status": "Unavailable — simulated data",
             "levels_reason": "No live confirmation; strategic levels are disabled.",
+            "confirmation_status": {
+                "status": "pending",
+                "summary": "Pending confirmation",
+                "reason": "Simulated data does not represent a completed market bar or confirmed setup.",
+            },
             "risk_per_share": None,
             "reward_per_share": None,
             "reward_to_risk": None,
@@ -587,6 +595,61 @@ class CaptionComposer:
         if previous_rsi > 70 >= current_rsi and current['Close'] < previous['Low']:
             return "bearish"
         return "none"
+
+    @staticmethod
+    def describe_confirmation_status(hist, rsi: float, confirmation: str) -> Dict:
+        """Explain why a trade-level confirmation is active or pending."""
+        import pandas as pd
+
+        if confirmation in ("bullish", "bearish"):
+            direction = "bullish" if confirmation == "bullish" else "bearish"
+            return {
+                "status": "active",
+                "summary": f"{direction.title()} confirmation is active.",
+                "reason": (
+                    f"RSI is {rsi:.2f}; the required completed-bar reversal and "
+                    "previous-bar price break are present."
+                ),
+            }
+
+        if hist is None or len(hist) < 16:
+            return {
+                "status": "pending",
+                "summary": "Pending confirmation",
+                "reason": "Not enough completed daily history is available for RSI and confirmation.",
+            }
+
+        index_tz = hist.index.tz
+        if index_tz is not None:
+            today = datetime.now(index_tz).date()
+            latest_date = hist.index[-1].date()
+            if latest_date >= today:
+                bar_reason = "The latest bar is today's bar and may still be incomplete."
+            else:
+                bar_reason = f"The latest completed bar is {latest_date.strftime('%Y-%m-%d')}."
+        else:
+            bar_reason = "The exchange timezone is unavailable, so bar completion cannot be verified."
+
+        if rsi < 30:
+            rule = ("For a bullish confirmation, RSI must recover from below 30 to at least 30 "
+                    "and the completed-bar close must exceed the prior high.")
+        elif rsi > 70:
+            rule = ("For a bearish confirmation, RSI must fall from above 70 to at most 70 "
+                    "and the completed-bar close must fall below the prior low.")
+        else:
+            rule = ("RSI is neither in the oversold nor overbought reversal zone: bullish "
+                    "confirmation requires recovery from below 30, while bearish confirmation "
+                    "requires a fall from above 70.")
+
+        previous_rsi = CaptionComposer.calculate_rsi(hist['Close'].iloc[:-1])
+        current_rsi = CaptionComposer.calculate_rsi(hist['Close'])
+        return {
+            "status": "pending",
+            "summary": "Pending confirmation",
+            "reason": f"{bar_reason} Current RSI is {rsi:.2f}. {rule}",
+            "previous_rsi": round(float(previous_rsi), 2) if pd.notna(previous_rsi) else None,
+            "current_rsi": round(float(current_rsi), 2) if pd.notna(current_rsi) else None,
+        }
     
     @staticmethod
     def calculate_entry_exit_points(hist, current_price: float, rsi: float,
@@ -1829,6 +1892,7 @@ def generate_from_ticker(ticker: str, account_size: float = 100000.0,
         "trade_direction": stock_data.get("trade_direction"),
         "levels_status": stock_data.get("levels_status"),
         "levels_reason": stock_data.get("levels_reason"),
+        "confirmation_status": stock_data.get("confirmation_status"),
         
         # Market outlook
         "sentiment": outlook_data.get("overall_sentiment"),

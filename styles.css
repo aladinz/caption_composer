@@ -466,6 +466,13 @@ body {
     color: #ff9e9e;
 }
 
+.confirmation-detail {
+    margin: -4px 0 14px;
+    color: #b8c5dc;
+    font-size: 0.82rem;
+    line-height: 1.5;
+}
+
 .levels-status span {
     color: var(--text-secondary);
     font-size: 0.92rem;

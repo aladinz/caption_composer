@@ -117,6 +117,16 @@ function displayResults(data) {
         data.levels_status || 'Pending confirmation';
     document.getElementById('levelsStatusReason').textContent =
         data.levels_reason || 'Strategic levels are held until a fresh bullish or bearish setup is confirmed.';
+    const confirmationStatus = data.confirmation_status || {};
+    const confirmationDetail = document.getElementById('confirmationDetail');
+    if (confirmationStatus.previous_rsi !== undefined && confirmationStatus.previous_rsi !== null) {
+        confirmationDetail.textContent =
+            `Previous RSI: ${confirmationStatus.previous_rsi.toFixed(2)} | Current RSI: ${confirmationStatus.current_rsi !== null ? confirmationStatus.current_rsi.toFixed(2) : 'Unavailable'}`;
+    } else if (confirmationStatus.reason) {
+        confirmationDetail.textContent = confirmationStatus.reason;
+    } else {
+        confirmationDetail.textContent = 'Waiting for completed-bar confirmation.';
+    }
     const levelsStatus = document.getElementById('levelsStatus');
     levelsStatus.classList.remove('status-active', 'status-pending', 'status-avoided');
     if (data.technical_confirmation === 'bullish' || data.technical_confirmation === 'bearish') {

@@ -234,6 +234,11 @@ confirmation. Entry is anchored to current price and the 20-bar breakout/breakdo
 level, stop-loss is placed below/above the recent swing structure plus 1.25 ATR,
 and target is derived from the next meaningful swing level and at least 2 ATR.
 
+When a setup is pending, the interface displays the current RSI and the exact
+missing condition. Today's incomplete bar does not qualify as a completed-bar
+confirmation. RSI between 30 and 70 requires an RSI extreme transition plus a
+prior-high or prior-low close break before an entry/target/stop plan is published.
+
 The plan reports:
 
 - Risk and reward per share

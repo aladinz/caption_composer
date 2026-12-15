@@ -227,6 +227,27 @@ target or swing levels.
 }
 ```
 
+## 🎲 Strategic Trade Planning
+
+Strategic levels are generated only for a fresh bullish or bearish RSI/price
+confirmation. Entry is anchored to current price and the 20-bar breakout/breakdown
+level, stop-loss is placed below/above the recent swing structure plus 1.25 ATR,
+and target is derived from the next meaningful swing level and at least 2 ATR.
+
+The plan reports:
+
+- Risk and reward per share
+- Downside and upside percentages
+- Reward-to-risk ratio
+- ATR
+- Position shares and value based on account size and risk percentage
+- A 5-15 trading-day expected holding period, shortened when earnings are within 30 days
+- Explicit close/structure invalidation conditions
+
+Position sizing defaults to $100,000 account value and 1% risk. The web API accepts
+`account_size` and `risk_percent` query parameters; the values are illustrative and
+are not personalized financial advice.
+
 ## 🧭 Advanced Trading Intelligence
 
 - **Market regime:** SPY, QQQ, and VIX determine a Bullish, Bearish, or Neutral environment.

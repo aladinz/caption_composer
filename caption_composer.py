@@ -71,7 +71,8 @@ class CaptionComposer:
     }
     
     @staticmethod
-    def fetch_stock_data(ticker: str) -> Optional[Dict]:
+    def fetch_stock_data(ticker: str, account_size: float = 100000.0,
+                         risk_percent: float = 1.0) -> Optional[Dict]:
         """
         Fetch comprehensive stock data including price, RSI, analyst ratings,
         price targets, earnings date, and technical levels.
@@ -217,9 +218,17 @@ class CaptionComposer:
             
             # Calculate support and resistance levels (simple pivot points)
             entry_exit = CaptionComposer.calculate_entry_exit_points(
-                hist, current_price, rsi
-            ) if confirmation == "bullish" and not stale else {
-                "entry": None, "exit": None, "stop_loss": None, "upside_potential": None
+                hist, current_price, rsi, direction=confirmation,
+                account_size=account_size, risk_percent=risk_percent,
+                earnings_days=days_to_earnings
+            ) if confirmation in ("bullish", "bearish") and not stale else {
+                "entry": None, "exit": None, "stop_loss": None,
+                "upside_potential": None, "downside_potential": None,
+                "risk_per_share": None, "reward_per_share": None,
+                "reward_to_risk": None, "position_size": None,
+                "position_shares": 0, "position_value": None,
+                "expected_holding_period": None, "invalidation": None,
+                "atr": None, "direction": "none"
             }
             
             return {
@@ -235,6 +244,17 @@ class CaptionComposer:
                 "exit_point": entry_exit["exit"],
                 "stop_loss": entry_exit["stop_loss"],
                 "upside_potential": entry_exit["upside_potential"],
+                "downside_potential": entry_exit["downside_potential"],
+                "risk_per_share": entry_exit["risk_per_share"],
+                "reward_per_share": entry_exit["reward_per_share"],
+                "reward_to_risk": entry_exit["reward_to_risk"],
+                "position_size": entry_exit["position_size"],
+                "position_shares": entry_exit["position_shares"],
+                "position_value": entry_exit["position_value"],
+                "expected_holding_period": entry_exit["expected_holding_period"],
+                "invalidation": entry_exit["invalidation"],
+                "atr": entry_exit["atr"],
+                "trade_direction": entry_exit["direction"],
                 "news_summary": news_summary,
                 "data_source": "Yahoo Finance via yfinance",
                 "fetched_at": fetched_at.isoformat(),
@@ -444,6 +464,25 @@ class CaptionComposer:
             "exit_point": None,
             "stop_loss": None,
             "upside_potential": None,
+            "downside_potential": None,
+            "risk_per_share": None,
+            "reward_per_share": None,
+            "reward_to_risk": None,
+            "position_size": None,
+            "position_shares": 0,
+            "position_value": None,
+            "expected_holding_period": None,
+            "invalidation": None,
+            "atr": None,
+            "trade_direction": "none",
+            "risk_per_share": None,
+            "reward_per_share": None,
+            "reward_to_risk": None,
+            "position_size": None,
+            "position_shares": 0,
+            "position_value": None,
+            "expected_holding_period": None,
+            "invalidation": None,
             "data_source": "simulated",
             "fetched_at": datetime.now(timezone.utc).isoformat(),
             "market_data_as_of": None,
@@ -493,79 +532,116 @@ class CaptionComposer:
         return "none"
     
     @staticmethod
-    def calculate_entry_exit_points(hist, current_price: float, rsi: float) -> Dict:
-        """
-        Calculate strategic entry/exit points based on technical analysis.
-        
-        Uses support/resistance levels, RSI, and recent price action.
-        
-        Args:
-            hist: Historical price data (pandas DataFrame)
-            current_price: Current stock price
-            rsi: Current RSI value
-            
-        Returns:
-            Dictionary with entry, exit, and stop loss levels
-        """
+    def calculate_entry_exit_points(hist, current_price: float, rsi: float,
+                                     direction: str = "bullish",
+                                     account_size: float = 100000.0,
+                                     risk_percent: float = 1.0,
+                                     earnings_days: Optional[int] = None) -> Dict:
+        """Build a structure-, support/resistance-, and ATR-based trade plan."""
         import pandas as pd
-        
-        # Calculate recent high/low (20-day)
-        recent_data = hist.tail(20)
-        recent_high = recent_data['High'].max()
-        recent_low = recent_data['Low'].min()
-        
-        # Calculate ATR for stop loss
-        high_low = recent_data['High'] - recent_data['Low']
-        high_close = abs(recent_data['High'] - recent_data['Close'].shift())
-        low_close = abs(recent_data['Low'] - recent_data['Close'].shift())
-        ranges = pd.concat([high_low, high_close, low_close], axis=1)
-        atr = ranges.max(axis=1).rolling(14).mean().iloc[-1]
-        
-        # Calculate support/resistance pivot points
-        pivot = (recent_high + recent_low + current_price) / 3
-        resistance1 = (2 * pivot) - recent_low
-        support1 = (2 * pivot) - recent_high
-        
-        # RSI-based strategy with realistic levels
-        if rsi < 30:
-            # Oversold - opportunity to buy the dip
-            entry_point = current_price * 0.99  # Enter near current (small dip)
-            exit_point = max(resistance1, current_price * 1.08)  # Target resistance or 8% gain
-            stop_loss = max(support1, current_price * 0.94)  # Stop at support or 6% loss
-        elif rsi < 50:
-            # Neutral-bearish - wait for better entry
-            entry_point = current_price * 0.97  # Enter on 3% pullback
-            exit_point = max(pivot, current_price * 1.06)  # Target pivot or 6% gain
-            stop_loss = max(support1, current_price * 0.93)  # Stop at support or 7% loss
-        elif rsi < 70:
-            # Neutral-bullish - ride the momentum
-            entry_point = current_price * 1.01  # Enter with slight premium
-            exit_point = max(resistance1, current_price * 1.10)  # Target resistance or 10% gain
-            stop_loss = max(pivot, current_price * 0.95)  # Stop at pivot or 5% loss
+
+        if hist is None or len(hist) < 14 or "High" not in hist or "Low" not in hist:
+            return {"entry": None, "exit": None, "stop_loss": None,
+                    "upside_potential": None, "downside_potential": None,
+                    "risk_per_share": None, "reward_per_share": None,
+                    "reward_to_risk": None, "position_size": None,
+                    "position_shares": 0, "position_value": None,
+                    "expected_holding_period": None, "invalidation": None,
+                    "atr": None, "direction": "none"}
+
+        recent = hist.tail(20)
+        recent_high = float(recent["High"].max())
+        recent_low = float(recent["Low"].min())
+        high_low = recent["High"] - recent["Low"]
+        high_close = abs(recent["High"] - recent["Close"].shift())
+        low_close = abs(recent["Low"] - recent["Close"].shift())
+        true_range = pd.concat([high_low, high_close, low_close], axis=1).max(axis=1)
+        atr_value = float(true_range.rolling(14).mean().iloc[-1])
+        if not pd.notna(atr_value) or atr_value <= 0:
+            atr_value = float(current_price * 0.02)
+
+        account_size = max(float(account_size), 0)
+        risk_percent = min(max(float(risk_percent), 0.1), 5.0)
+        risk_budget = account_size * risk_percent / 100
+
+        if direction == "bullish":
+            entry = round(max(float(current_price), recent_high - (0.25 * atr_value)), 2)
+            structural_stop = recent_low
+            stop = round(max(structural_stop, entry - (1.5 * atr_value)), 2)
+            stop = min(stop, entry - (0.5 * atr_value))
+            target = round(max(recent_high + (1.5 * atr_value),
+                               entry + (2.0 * atr_value)), 2)
+            if target - entry < 1.5 * atr_value:
+                target = round(entry + (1.5 * atr_value), 2)
+            invalidation = (f"Invalidate below ${stop:.2f} or the 20-bar swing low "
+                            f"${recent_low:.2f}; treat a close back below the breakout level "
+                            f"as failed confirmation.")
+            direction_label = "long"
+        elif direction == "bearish":
+            entry = round(min(float(current_price), recent_low + (0.25 * atr_value)), 2)
+            structural_stop = recent_high
+            stop = round(min(structural_stop, entry + (1.5 * atr_value)), 2)
+            stop = max(stop, entry + (0.5 * atr_value))
+            target = round(min(recent_low - (1.5 * atr_value),
+                               entry - (2.0 * atr_value)), 2)
+            if entry - target < 1.5 * atr_value:
+                target = round(entry - (1.5 * atr_value), 2)
+            invalidation = (f"Invalidate above ${stop:.2f} or the 20-bar swing high "
+                            f"${recent_high:.2f}; treat a close back above the breakdown level "
+                            f"as failed confirmation.")
+            direction_label = "short"
         else:
-            # Overbought - cautious approach
-            entry_point = current_price * 0.95  # Wait for 5% pullback
-            exit_point = current_price * 1.03  # Quick 3% profit target
-            stop_loss = current_price * 0.92  # Tight 8% stop
-        
-        # Ensure logical ordering: stop < entry < exit
-        if stop_loss and entry_point and stop_loss >= entry_point:
-            stop_loss = entry_point * 0.93  # Ensure stop is below entry
-        
-        if exit_point and entry_point and exit_point <= entry_point:
-            exit_point = entry_point * 1.05  # Ensure exit is above entry
-        
-        # Calculate upside potential
-        if entry_point and exit_point:
-            upside_potential = ((exit_point - entry_point) / entry_point) * 100
+            return {"entry": None, "exit": None, "stop_loss": None,
+                    "upside_potential": None, "downside_potential": None,
+                    "risk_per_share": None, "reward_per_share": None,
+                    "reward_to_risk": None, "position_size": None,
+                    "position_shares": 0, "position_value": None,
+                    "expected_holding_period": None, "invalidation": None,
+                    "atr": round(atr_value, 2), "direction": "none"}
+
+        if direction_label == "long":
+            risk_per_share = max(entry - stop, 0)
+            reward_per_share = max(target - entry, 0)
+            upside = ((target - entry) / entry * 100) if entry > 0 else 0
+            downside = ((stop - entry) / entry * 100) if entry > 0 else 0
         else:
-            upside_potential = 0
-        
+            risk_per_share = max(stop - entry, 0)
+            reward_per_share = max(entry - target, 0)
+            upside = ((entry - target) / entry * 100) if entry > 0 else 0
+            downside = ((stop - entry) / entry * 100) if entry > 0 else 0
+
+        reward_to_risk = (reward_per_share / risk_per_share
+                          if risk_per_share > 0 else None)
+        position_shares = (int(risk_budget / risk_per_share)
+                           if risk_per_share > 0 else 0)
+        position_value = position_shares * entry
+        position_size = (f"{position_shares:,} shares at ${entry:.2f} "
+                         f"(~${position_value:,.2f}; {risk_percent:.1f}% "
+                         f"of ${account_size:,.2f} risk budget)")
+
+        if earnings_days is not None and 0 <= earnings_days <= 30:
+            holding = f"{min(earnings_days, 30)} trading days or less (earnings within setup)"
+        elif direction_label == "long" and rsi >= 65:
+            holding = "3-10 trading days"
+        else:
+            holding = "5-15 trading days"
+
         return {
-            "entry": round(entry_point, 2) if entry_point else None,
-            "exit": round(exit_point, 2) if exit_point else None,
-            "stop_loss": round(stop_loss, 2) if stop_loss else None,
-            "upside_potential": round(upside_potential, 2)
+            "entry": round(entry, 2),
+            "exit": round(target, 2),
+            "stop_loss": round(stop, 2),
+            "upside_potential": round(upside, 2),
+            "downside_potential": round(downside, 2),
+            "risk_per_share": round(risk_per_share, 2),
+            "reward_per_share": round(reward_per_share, 2),
+            "reward_to_risk": round(reward_to_risk, 2) if reward_to_risk is not None else None,
+            "position_size": position_size,
+            "position_shares": position_shares,
+            "position_value": round(position_value, 2),
+            "expected_holding_period": holding,
+            "invalidation": invalidation,
+            "atr": round(atr_value, 2),
+            "direction": direction_label,
         }
     
     @staticmethod
@@ -1176,7 +1252,8 @@ def generate_caption_echo(ticker: str, rsi: float = None, forecast_tone: str = N
     return CaptionComposer.compose(ticker, rsi, forecast_tone)
 
 
-def generate_from_ticker(ticker: str) -> Dict[str, str]:
+def generate_from_ticker(ticker: str, account_size: float = 100000.0,
+                         risk_percent: float = 1.0) -> Dict[str, str]:
     """
     Generate a complete caption echo from just a ticker symbol.
     Automatically fetches RSI and generates forecast tone.
@@ -1189,7 +1266,9 @@ def generate_from_ticker(ticker: str) -> Dict[str, str]:
         Dictionary with complete caption echo data and market intelligence
     """
     # Fetch comprehensive stock data
-    stock_data = CaptionComposer.fetch_stock_data(ticker)
+    stock_data = CaptionComposer.fetch_stock_data(
+        ticker, account_size=account_size, risk_percent=risk_percent
+    )
     
     if stock_data is None:
         raise ValueError(f"Could not fetch data for ticker: {ticker}")
@@ -1240,6 +1319,17 @@ def generate_from_ticker(ticker: str) -> Dict[str, str]:
         "exit_point": stock_data.get("exit_point"),
         "stop_loss": stock_data.get("stop_loss"),
         "upside_potential": stock_data.get("upside_potential"),
+        "downside_potential": stock_data.get("downside_potential"),
+        "risk_per_share": stock_data.get("risk_per_share"),
+        "reward_per_share": stock_data.get("reward_per_share"),
+        "reward_to_risk": stock_data.get("reward_to_risk"),
+        "position_size": stock_data.get("position_size"),
+        "position_shares": stock_data.get("position_shares"),
+        "position_value": stock_data.get("position_value"),
+        "expected_holding_period": stock_data.get("expected_holding_period"),
+        "invalidation": stock_data.get("invalidation"),
+        "atr": stock_data.get("atr"),
+        "trade_direction": stock_data.get("trade_direction"),
         
         # Market outlook
         "sentiment": outlook_data.get("overall_sentiment"),

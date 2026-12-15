@@ -26,6 +26,32 @@ def history(direction, final_change, days_ago=1):
 
 
 class FalconOracleTests(unittest.TestCase):
+    def test_structure_atr_trade_plan_metrics(self):
+        hist = history(-1, 15)
+        plan = CaptionComposer.calculate_entry_exit_points(
+            hist, 115, 25, direction="bullish", account_size=100000,
+            risk_percent=1, earnings_days=10
+        )
+        self.assertGreater(plan["entry"], 0)
+        self.assertLess(plan["stop_loss"], plan["entry"])
+        self.assertGreater(plan["exit"], plan["entry"])
+        self.assertGreater(plan["risk_per_share"], 0)
+        self.assertGreater(plan["reward_per_share"], 0)
+        self.assertGreater(plan["reward_to_risk"], 0)
+        self.assertGreater(plan["position_shares"], 0)
+        self.assertGreater(plan["position_value"], 0)
+        self.assertIn("earnings", plan["expected_holding_period"])
+        self.assertIn("Invalidate", plan["invalidation"])
+        self.assertGreater(plan["atr"], 0)
+
+        short = CaptionComposer.calculate_entry_exit_points(
+            hist, 85, 75, direction="bearish", account_size=50000,
+            risk_percent=2
+        )
+        self.assertLess(short["exit"], short["entry"])
+        self.assertGreater(short["stop_loss"], short["entry"])
+        self.assertGreater(short["reward_to_risk"], 0)
+
     def test_advanced_intelligence_modules(self):
         bull = history(-1, 15)
         bear = history(1, -15)
@@ -142,6 +168,12 @@ class FalconOracleTests(unittest.TestCase):
         self.assertIn("volume_intelligence", data)
         self.assertIn("sector_strength", data)
         self.assertIn("earnings_risk", data)
+        self.assertIn("atr", data)
+        self.assertIn("risk_per_share", data)
+        self.assertIn("reward_to_risk", data)
+        self.assertIn("position_size", data)
+        self.assertIn("expected_holding_period", data)
+        self.assertIn("invalidation", data)
 
         invalid = history(-1, 15)
         invalid.iloc[-1, invalid.columns.get_loc("Close")] = float("nan")
@@ -158,7 +190,9 @@ class FalconOracleTests(unittest.TestCase):
             result = generate_from_ticker("TEST")
             self.assertEqual(result["target_price"], 150)
             self.assertEqual(result["market_data_as_of"], data["market_data_as_of"])
-            response = app.test_client().get("/api/caption/TEST")
+            response = app.test_client().get(
+                "/api/caption/TEST?account_size=50000&risk_percent=2"
+            )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["technical_confirmation"], "bullish")
         self.assertEqual(response.json["recommended_action"], "Consider a long setup")

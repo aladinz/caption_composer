@@ -39,7 +39,21 @@ def get_caption(ticker):
             }), 400
         
         # Generate caption and intelligence
-        result = generate_from_ticker(ticker.upper())
+        try:
+            account_size = float(request.args.get('account_size', 100000))
+            risk_percent = float(request.args.get('risk_percent', 1))
+            if account_size <= 0 or risk_percent <= 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            return jsonify({
+                'error': 'Invalid sizing parameters',
+                'message': 'account_size and risk_percent must be positive numbers'
+            }), 400
+        result = generate_from_ticker(
+            ticker.upper(),
+            account_size=account_size,
+            risk_percent=risk_percent
+        )
         
         # Debug log to see what we're sending
         print(f"📅 Earnings date: {result.get('earnings_date')}")

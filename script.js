@@ -3,6 +3,8 @@
 // Get DOM elements
 const tickerInput = document.getElementById('tickerInput');
 const analyzeBtn = document.getElementById('analyzeBtn');
+const accountSizeInput = document.getElementById('accountSize');
+const riskPercentInput = document.getElementById('riskPercent');
 const loading = document.getElementById('loading');
 const error = document.getElementById('error');
 const errorMessage = document.getElementById('errorMessage');
@@ -38,7 +40,11 @@ async function analyzeTicker() {
     
     try {
         // Fetch data from API
-        const response = await fetch(`/api/caption/${ticker}`);
+        const accountSize = encodeURIComponent(accountSizeInput.value || '100000');
+        const riskPercent = encodeURIComponent(riskPercentInput.value || '1');
+        const response = await fetch(
+            `/api/caption/${ticker}?account_size=${accountSize}&risk_percent=${riskPercent}`
+        );
         const data = await response.json();
         
         // Hide loading
@@ -93,6 +99,20 @@ function displayResults(data) {
     document.getElementById('exit').textContent = formatPrice(data.exit_point);
     document.getElementById('stop').textContent = formatPrice(data.stop_loss);
     document.getElementById('upside').textContent = formatPercent(data.upside_potential);
+    document.getElementById('downside').textContent = formatPercent(data.downside_potential);
+    document.getElementById('riskPerShare').textContent = formatPrice(data.risk_per_share);
+    document.getElementById('rewardPerShare').textContent = formatPrice(data.reward_per_share);
+    document.getElementById('rewardRisk').textContent =
+        data.reward_to_risk === null || data.reward_to_risk === undefined
+        ? 'N/A'
+        : `${parseFloat(data.reward_to_risk).toFixed(2)}:1`;
+    document.getElementById('atr').textContent = formatPrice(data.atr);
+    document.getElementById('positionSize').textContent =
+        data.position_size || 'Unavailable';
+    document.getElementById('holdingPeriod').textContent =
+        data.expected_holding_period || 'Unavailable';
+    document.getElementById('tradeInvalidation').textContent =
+        `Trade invalidation: ${data.invalidation || 'Unavailable without a confirmed setup.'}`;
 
     // Advanced intelligence
     const regime = data.market_regime || {};

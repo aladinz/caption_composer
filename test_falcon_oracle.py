@@ -26,6 +26,61 @@ def history(direction, final_change, days_ago=1):
 
 
 class FalconOracleTests(unittest.TestCase):
+    def test_ceremonial_decision_card_rules(self):
+        base = {
+            "market_regime": {"regime": "Bullish"},
+            "market_structure": {"trend": "Uptrend"},
+            "multi_timeframe": {"alignment": "Aligned Bullish"},
+            "trade_readiness": {
+                "score": 88, "grade": "A+", "setup_type": "trend_continuation",
+                "ready": True, "safeguards_failed": [],
+            },
+            "technical_confirmation": "bullish",
+            "stale_data": False,
+            "data_source": "Yahoo Finance via yfinance",
+            "reward_to_risk": 2.5,
+        }
+        ai = {"risks": ["Earnings risk is elevated."]}
+        ceremonial = {
+            "wisdom": "Let clarity guide the ceremony.",
+            "caption_echo": "I moved with the rhythm.",
+        }
+        quantitative = {
+            "safeguards": {"ready": True, "failed": [], "passed": []},
+            "readiness": base["trade_readiness"],
+        }
+        buy = CaptionComposer.build_ceremonial_decision_card(
+            base, ai, ceremonial, quantitative
+        )
+        self.assertEqual(buy["decision"], "BUY")
+        self.assertEqual(buy["trade_grade"], "A+")
+        self.assertIn("completed-bar", buy["required_confirmation"])
+        self.assertFalse(buy["can_override_safeguards"])
+        self.assertIn("verified", buy["discipline_check"])
+
+        watch = dict(base)
+        watch["trade_readiness"] = dict(base["trade_readiness"], score=62, grade="B", ready=True)
+        self.assertEqual(CaptionComposer.build_ceremonial_decision_card(
+            watch, ai, ceremonial, quantitative
+        )["decision"], "WATCH")
+
+        waiting = dict(base)
+        waiting["technical_confirmation"] = "none"
+        waiting["trade_readiness"] = dict(base["trade_readiness"], ready=False,
+                                           safeguards_failed=["Technical or reversal confirmation"])
+        waiting_card = CaptionComposer.build_ceremonial_decision_card(
+            waiting, ai, ceremonial, {"safeguards": {"ready": False}}
+        )
+        self.assertEqual(waiting_card["decision"], "WAIT")
+
+        avoid = dict(base)
+        avoid["stale_data"] = True
+        avoid["technical_confirmation"] = "bullish"
+        avoid_card = CaptionComposer.build_ceremonial_decision_card(
+            avoid, ai, ceremonial, {"safeguards": {"ready": False}}
+        )
+        self.assertEqual(avoid_card["decision"], "AVOID")
+
     def test_three_engine_separation_and_guard_authority(self):
         stock = {
             "trade_readiness": {
@@ -311,6 +366,13 @@ class FalconOracleTests(unittest.TestCase):
         self.assertEqual(response.json["engine_outputs"]["authority"], "quantitative")
         self.assertFalse(response.json["engine_outputs"]["ai_interpretation"]["can_override_safeguards"])
         self.assertFalse(response.json["engine_outputs"]["ceremonial"]["can_override_safeguards"])
+        self.assertIn("ceremonial_decision_card", response.json)
+        card = response.json["ceremonial_decision_card"]
+        self.assertIn(card["decision"], ("BUY", "WATCH", "WAIT", "AVOID"))
+        self.assertIn("setup_type", card)
+        self.assertIn("trade_grade", card)
+        self.assertIn("required_confirmation", card)
+        self.assertIn("discipline_check", card)
 
     def test_existing_cli_and_demo_work_with_simulated_data(self):
         data = CaptionComposer._generate_simulated_data("TEST")

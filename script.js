@@ -140,6 +140,28 @@ function displayResults(data) {
     document.getElementById('readinessSafeguards').textContent =
         `Passed: ${passed.length ? passed.join('; ') : 'none'} | Failed: ${failed.length ? failed.join('; ') : 'none'}`;
 
+    const decision = data.ceremonial_decision_card || {};
+    document.getElementById('decisionValue').textContent = decision.decision || 'WAIT';
+    document.getElementById('decisionSetup').textContent = decision.setup_type || 'No confirmed setup';
+    document.getElementById('decisionGrade').textContent = decision.trade_grade || 'D';
+    document.getElementById('decisionScore').textContent =
+        decision.readiness_score === undefined ? 'N/A' : `${decision.readiness_score.toFixed(1)} / 100`;
+    document.getElementById('decisionMarket').textContent =
+        `Regime: ${decision.market_regime || 'Unavailable'} | Technical trend: ${decision.technical_trend || 'Unavailable'} | Multi-timeframe: ${decision.multi_timeframe || 'Unavailable'}`;
+    document.getElementById('decisionPosture').textContent =
+        decision.strategic_posture || 'Preserve capital and await confirmation.';
+    document.getElementById('decisionConfirmation').textContent =
+        decision.required_confirmation || 'No explicit confirmation is available.';
+    document.getElementById('decisionRisks').textContent =
+        (decision.primary_risks || ['No quantified risks available']).join(' ');
+    document.getElementById('decisionWisdom').textContent =
+        decision.strategic_wisdom || 'Let discipline precede action.';
+    document.getElementById('decisionPoem').textContent =
+        decision.poetic_echo || 'Listen before acting.';
+    document.getElementById('disciplineCheck').textContent =
+        `Discipline Check: ${decision.discipline_check || 'Have I honored my stop and invalidation conditions?'}`;
+    document.getElementById('decisionValue').dataset.decision = decision.decision || 'WAIT';
+
     const engines = data.engine_outputs || {};
     const quantitative = engines.quantitative || {};
     const quantSafeguards = quantitative.safeguards || {};

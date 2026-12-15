@@ -1383,6 +1383,102 @@ class CaptionComposer:
         }
 
     @staticmethod
+    def build_ceremonial_decision_card(stock_data: Dict, ai: Dict,
+                                       ceremonial: Dict,
+                                       quantitative: Dict) -> Dict:
+        """Consolidate the final advisory assessment from quantitative and interpretation engines."""
+        readiness = stock_data.get("trade_readiness") or {}
+        market_regime = (stock_data.get("market_regime") or {}).get("regime", "Unavailable")
+        market_structure = stock_data.get("market_structure") or {}
+        technical_trend = market_structure.get("trend", "Unavailable")
+        mtf = (stock_data.get("multi_timeframe") or {}).get("alignment", "Unavailable")
+        setup_type = readiness.get("setup_type", "none")
+        setup_label = setup_type.replace("_", " ").title() if setup_type != "none" else "No confirmed setup"
+        grade = readiness.get("grade", "D")
+        score = readiness.get("score", 0)
+        failed = readiness.get("safeguards_failed", [])
+        rr = stock_data.get("reward_to_risk")
+        confirmation = stock_data.get("technical_confirmation", "none")
+
+        structural_risk = False
+        for safeguard in failed:
+            if safeguard in (
+                "Fresh, validated market data",
+                "Defined stop-loss and invalidation",
+                "Positive reward-to-risk of at least 1:1",
+            ):
+                structural_risk = True
+
+        if structural_risk:
+            decision = "AVOID"
+        elif stock_data.get("stale_data", True) or stock_data.get("data_source") == "simulated":
+            decision = "AVOID"
+        elif confirmation not in ("bullish", "bearish"):
+            decision = "WAIT"
+        elif not readiness.get("ready", False):
+            decision = "WAIT"
+        elif score >= 70:
+            decision = "BUY"
+        elif score >= 40:
+            decision = "WATCH"
+        else:
+            decision = "AVOID"
+
+        if decision == "BUY":
+            posture = "Engaged only with the quantified plan"
+        elif decision == "WATCH":
+            posture = "Observe and prepare; do not preempt confirmation"
+        elif decision == "WAIT":
+            posture = "Preserve capital and await explicit confirmation"
+        else:
+            posture = "No trade; risk and data safeguards dominate"
+
+        if confirmation == "bullish":
+            required_confirmation = ("Fresh completed-bar close above the previous high "
+                                     "after RSI recovery above 30")
+        elif confirmation == "bearish":
+            required_confirmation = ("Fresh completed-bar close below the previous low "
+                                     "after RSI falls below 70")
+        else:
+            required_confirmation = ("One completed daily bar with RSI recovery from below 30 "
+                                     "and a close above the prior high for bullish setup; "
+                                     "or RSI fall from above 70 and a close below the prior low "
+                                     "for bearish setup")
+
+        primary_risks = list(ai.get("risks", []))
+        if stock_data.get("stale_data"):
+            primary_risks.append("The market data is stale or of unknown age.")
+        if rr is not None and rr < 1:
+            primary_risks.append("Reward-to-risk is below the 1:1 mandatory minimum.")
+        if not primary_risks:
+            primary_risks = ["No major quantified risk is active, but invalidation must remain enforced."]
+
+        wisdom = ceremonial.get("wisdom")
+        if not wisdom:
+            wisdom = "Let discipline precede action; wait for the quantified setup."
+
+        return {
+            "setup_type": setup_label,
+            "trade_grade": grade,
+            "readiness_score": round(float(score), 1),
+            "market_regime": market_regime,
+            "technical_trend": technical_trend,
+            "multi_timeframe": mtf,
+            "strategic_posture": posture,
+            "decision": decision,
+            "required_confirmation": required_confirmation,
+            "primary_risks": primary_risks,
+            "strategic_wisdom": wisdom,
+            "poetic_echo": ceremonial.get("caption_echo", "Listen before acting."),
+            "discipline_check": (
+                "Have I verified fresh data, honored the stop, and confirmed the setup "
+                "before risking capital?"
+            ),
+            "can_override_safeguards": False,
+            "authority": "Quantitative Engine",
+        }
+
+    @staticmethod
     def generate_ai_insights(rsi: float, current_price: float, target_price: float,
                             consensus: str, upside_potential: float,
                             days_to_earnings: int, analyst_sentiment: str) -> str:
@@ -1655,6 +1751,9 @@ def generate_from_ticker(ticker: str, account_size: float = 100000.0,
         caption_echo=caption_result["caption_echo"],
         quantitative=quantitative_engine,
     )
+    ceremonial_decision_card = CaptionComposer.build_ceremonial_decision_card(
+        stock_data, ai_interpretation, ceremonial_engine, quantitative_engine
+    )
     
     # Combine all data into comprehensive result
     result = {
@@ -1676,6 +1775,7 @@ def generate_from_ticker(ticker: str, account_size: float = 100000.0,
         "sector_strength": stock_data.get("sector_strength"),
         "earnings_risk": stock_data.get("earnings_risk"),
         "trade_readiness": stock_data.get("trade_readiness"),
+        "ceremonial_decision_card": ceremonial_decision_card,
         "engine_outputs": {
             "quantitative": quantitative_engine,
             "ai_interpretation": ai_interpretation,

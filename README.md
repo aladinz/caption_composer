@@ -248,6 +248,19 @@ Position sizing defaults to $100,000 account value and 1% risk. The web API acce
 `account_size` and `risk_percent` query parameters; the values are illustrative and
 are not personalized financial advice.
 
+## 🦅 Ceremonial Decision Card
+
+The final assessment consolidates the setup, grade, readiness score, market regime,
+technical trend, posture, required confirmation, risks, strategic wisdom, poetic
+echo, and discipline question. Decisions are deterministic:
+
+- **BUY:** fresh, confirmed, and all mandatory safeguards pass
+- **WATCH:** safeguards pass but score or context warrants preparation rather than action
+- **WAIT:** fresh data exists but confirmation or another non-destructive safeguard remains pending
+- **AVOID:** stale/simulated data or a critical risk safeguard fails
+
+The card is advisory and cannot override the Quantitative Engine.
+
 ## 🧠 Three Intelligence Engines
 
 - **Quantitative Engine:** Deterministic indicators, support/resistance, ATR, position sizing,

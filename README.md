@@ -227,6 +227,22 @@ target or swing levels.
 }
 ```
 
+## 🧭 Advanced Trading Intelligence
+
+- **Market regime:** SPY, QQQ, and VIX determine a Bullish, Bearish, or Neutral environment.
+- **Multi-timeframe:** Weekly, daily, 4H, and 1H signals are shown separately and as an alignment.
+- **Market structure:** Swing highs/lows and higher-high, higher-low, lower-high, and lower-low patterns.
+- **Trend:** 20 EMA, 50 SMA, and 200 SMA levels.
+- **Momentum:** RSI direction, MACD state/crossover, and reversal confirmation.
+- **Volume:** Relative volume and close-location buying/selling pressure.
+- **Sector strength:** The ticker's 20-day return versus SPY.
+- **Support/resistance:** 20-bar swing low/high and corresponding support/resistance levels.
+- **Earnings risk:** Flags earnings inside a 30-day expected holding window.
+
+When upstream history is unavailable, modules explicitly report `Unavailable`; simulated
+data has no actionable advanced signal. These indicators are descriptive and do not
+override the confirmation gate or stale-data warning.
+
 ## 🔮 Market Outlook Analysis
 
 RSI extremes alone do not predict a reversal or justify a trade. Bullish confirmation

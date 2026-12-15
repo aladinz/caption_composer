@@ -93,6 +93,45 @@ function displayResults(data) {
     document.getElementById('exit').textContent = formatPrice(data.exit_point);
     document.getElementById('stop').textContent = formatPrice(data.stop_loss);
     document.getElementById('upside').textContent = formatPercent(data.upside_potential);
+
+    // Advanced intelligence
+    const regime = data.market_regime || {};
+    document.getElementById('regime').textContent = regime.regime || 'Unavailable';
+    document.getElementById('regimeComponents').textContent =
+        `SPY: ${regime.SPY || 'Unavailable'} | QQQ: ${regime.QQQ || 'Unavailable'} | VIX: ${regime.VIX || 'Unavailable'}${regime.vix ? ` (${regime.vix.toFixed(2)})` : ''}`;
+
+    const mtf = data.multi_timeframe || {};
+    document.getElementById('mtfAlignment').textContent = mtf.alignment || 'Unavailable';
+    const timeframes = mtf.timeframes || {};
+    document.getElementById('mtfTimeframes').textContent =
+        `Weekly: ${timeframes.Weekly || 'Unavailable'} | Daily: ${timeframes.Daily || 'Unavailable'} | 4H: ${timeframes['4H'] || 'Unavailable'} | 1H: ${timeframes['1H'] || 'Unavailable'}`;
+
+    const structure = data.market_structure || {};
+    document.getElementById('structureTrend').textContent = structure.trend || 'Unavailable';
+    document.getElementById('structureState').textContent = structure.structure || 'Unavailable';
+    document.getElementById('trendLevels').textContent =
+        `20 EMA: ${formatPrice(structure.ema20)} | 50 SMA: ${formatPrice(structure.sma50)} | 200 SMA: ${formatPrice(structure.sma200)}`;
+
+    const momentum = data.momentum || {};
+    document.getElementById('momentumDetails').textContent =
+        `RSI: ${formatNumber(momentum.rsi)} (${momentum.rsi_direction || 'Unavailable'}) | MACD: ${momentum.macd || 'Unavailable'} | Reversal: ${momentum.reversal_confirmation || 'None'}`;
+
+    const volume = data.volume_intelligence || {};
+    document.getElementById('volumeDetails').textContent =
+        `Relative volume: ${volume.relative_volume === null || volume.relative_volume === undefined ? 'N/A' : `${volume.relative_volume.toFixed(2)}x`} (${volume.status || 'Unavailable'}) | ${volume.pressure || 'Unavailable'}`;
+
+    const sector = data.sector_strength || {};
+    document.getElementById('sectorDetails').textContent =
+        sector.status === 'Unavailable'
+        ? 'Relative performance unavailable'
+        : `${sector.status} | 20D ticker: ${formatPercent(sector.ticker_20d)} | 20D SPY: ${formatPercent(sector.spy_20d)} | Relative: ${formatPercent(sector.relative)}`;
+
+    document.getElementById('supportResistance').textContent =
+        `Support: ${formatPrice(structure.support)} | Resistance: ${formatPrice(structure.resistance)} | Swing Low: ${formatPrice(structure.swing_low)} | Swing High: ${formatPrice(structure.swing_high)}`;
+
+    const earningsRisk = data.earnings_risk || {};
+    document.getElementById('earningsRisk').textContent =
+        `${earningsRisk.risk || 'Unavailable'} | 30-day holding window${earningsRisk.date ? ` | Earnings: ${earningsRisk.date}` : ''}`;
     
     // Market Outlook
     document.getElementById('sentiment').textContent = data.sentiment || 'N/A';

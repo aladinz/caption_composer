@@ -26,6 +26,32 @@ def history(direction, final_change, days_ago=1):
 
 
 class FalconOracleTests(unittest.TestCase):
+    def test_advanced_intelligence_modules(self):
+        bull = history(-1, 15)
+        bear = history(1, -15)
+        spy = history(-1, 5)
+        qqq = history(-1, 8)
+        vix = history(-1, 0)
+        vix["Close"] = 16
+
+        structure = CaptionComposer.analyze_market_structure(bull)
+        momentum = CaptionComposer.analyze_momentum(bull)
+        volume = CaptionComposer.analyze_volume(bull)
+        mtf = CaptionComposer.analyze_multi_timeframe(bull, bull)
+        regime = CaptionComposer.analyze_market_regime(spy, qqq, vix)
+        sector = CaptionComposer.sector_relative_strength("TEST", bull, spy)
+
+        self.assertIn(structure["trend"], ("Uptrend", "Downtrend", "Neutral / Choppy", "Unavailable"))
+        self.assertIn(structure["structure"], ("Higher high / breakout", "Higher highs and higher lows",
+                                               "Lower low / breakdown", "Lower highs and lower lows",
+                                               "Range / mixed structure", "Insufficient history", "Unavailable"))
+        self.assertIn(momentum["rsi_direction"], ("Rising", "Falling", "Flat", "Unavailable"))
+        self.assertIn(momentum["macd"], ("Bullish", "Bearish", "Unavailable"))
+        self.assertIn(volume["pressure"], ("Buying pressure", "Selling pressure", "Balanced pressure", "Unavailable"))
+        self.assertIn(mtf["alignment"], ("Aligned Bullish", "Aligned Bearish", "Mixed", "Neutral", "Unavailable"))
+        self.assertIn(regime["regime"], ("Bullish", "Bearish", "Neutral"))
+        self.assertIn(sector["status"], ("Outperforming SPY", "Underperforming SPY", "In line with SPY", "Unavailable"))
+
     def test_confirmation_requires_rsi_recovery_and_price_break(self):
         bullish = history(-1, 15)
         bearish = history(1, -15)
@@ -109,6 +135,13 @@ class FalconOracleTests(unittest.TestCase):
         self.assertFalse(data["stale_data"])
         self.assertTrue(data["fetched_at"])
         self.assertTrue(data["market_data_as_of"])
+        self.assertIn("market_regime", data)
+        self.assertIn("multi_timeframe", data)
+        self.assertIn("market_structure", data)
+        self.assertIn("momentum", data)
+        self.assertIn("volume_intelligence", data)
+        self.assertIn("sector_strength", data)
+        self.assertIn("earnings_risk", data)
 
         invalid = history(-1, 15)
         invalid.iloc[-1, invalid.columns.get_loc("Close")] = float("nan")

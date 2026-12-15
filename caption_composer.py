@@ -138,6 +138,28 @@ class CaptionComposer:
             local_today = fetched_at.astimezone(hist.index.tz).date() if hist.index.tz else None
             stale = local_today is None or (local_today - bar_date).days > 3 or bar_date > local_today
             confirmation = CaptionComposer.technical_confirmation(hist)
+            market_structure = CaptionComposer.analyze_market_structure(hist)
+            momentum = CaptionComposer.analyze_momentum(hist)
+            volume_intelligence = CaptionComposer.analyze_volume(hist)
+
+            spy_hist = None
+            qqq_hist = None
+            vix_hist = None
+            intraday_hist = None
+            try:
+                spy_hist = yf.Ticker("SPY").history(period="1y", interval="1d")
+                qqq_hist = yf.Ticker("QQQ").history(period="1y", interval="1d")
+                vix_hist = yf.Ticker("^VIX").history(period="3mo", interval="1d")
+            except Exception as e:
+                print(f"⚠️  Could not fetch complete market regime data: {e}")
+            try:
+                intraday_hist = stock.history(period="60d", interval="60m")
+            except Exception as e:
+                print(f"⚠️  Intraday history unavailable for {ticker}: {e}")
+
+            market_regime = CaptionComposer.analyze_market_regime(spy_hist, qqq_hist, vix_hist)
+            multi_timeframe = CaptionComposer.analyze_multi_timeframe(hist, intraday_hist)
+            sector_strength = CaptionComposer.sector_relative_strength(ticker, hist, spy_hist)
 
             # Get analyst recommendations (with error handling)
             consensus_rating = None
@@ -176,6 +198,20 @@ class CaptionComposer:
             except Exception as e:
                 print(f"⚠️  Error getting earnings data: {str(e)[:100]}")
 
+            earnings_risk = {
+                "holding_period_days": 30,
+                "risk": "Unavailable",
+                "date": earnings_date,
+            }
+            if earnings_date:
+                if days_to_earnings is not None:
+                    if 0 <= days_to_earnings <= 30:
+                        earnings_risk["risk"] = "High" if days_to_earnings <= 7 else "Elevated"
+                    elif days_to_earnings > 30:
+                        earnings_risk["risk"] = "Low"
+                else:
+                    earnings_risk["risk"] = "Unknown"
+
             # Fetch recent news
             news_summary = CaptionComposer.fetch_news_summary(stock, ticker)
             
@@ -205,6 +241,13 @@ class CaptionComposer:
                 "market_data_as_of": last_date,
                 "stale_data": stale,
                 "technical_confirmation": confirmation,
+                "market_regime": market_regime,
+                "multi_timeframe": multi_timeframe,
+                "market_structure": market_structure,
+                "momentum": momentum,
+                "volume_intelligence": volume_intelligence,
+                "sector_strength": sector_strength,
+                "earnings_risk": earnings_risk,
             }
             
         except ImportError:
@@ -406,6 +449,23 @@ class CaptionComposer:
             "market_data_as_of": None,
             "stale_data": True,
             "technical_confirmation": "none",
+            "market_regime": {"regime": "Unavailable", "SPY": "Unavailable",
+                              "QQQ": "Unavailable", "VIX": "Unavailable", "vix": None},
+            "multi_timeframe": {"alignment": "Unavailable", "timeframes": {
+                "Weekly": "Unavailable", "Daily": "Unavailable",
+                "4H": "Unavailable", "1H": "Unavailable"}},
+            "market_structure": {"trend": "Unavailable", "structure": "Unavailable",
+                                 "ema20": None, "sma50": None, "sma200": None,
+                                 "swing_high": None, "swing_low": None,
+                                 "support": None, "resistance": None},
+            "momentum": {"rsi_direction": "Unavailable", "macd": "Unavailable",
+                         "reversal_confirmation": "None", "rsi": None},
+            "volume_intelligence": {"relative_volume": None, "pressure": "Unavailable",
+                                    "status": "Unavailable"},
+            "sector_strength": {"status": "Unavailable", "ticker_20d": None,
+                                "spy_20d": None, "relative": None},
+            "earnings_risk": {"holding_period_days": 30, "risk": "Unavailable",
+                              "date": None},
         }
 
     @staticmethod
@@ -536,6 +596,244 @@ class CaptionComposer:
         rsi = 100 - (100 / (1 + rs))
         
         return rsi.iloc[-1]
+
+    @staticmethod
+    def ema(values, period):
+        return values.ewm(span=period, adjust=False).mean()
+
+    @staticmethod
+    def sma(values, period):
+        return values.rolling(window=period).mean()
+
+    @staticmethod
+    def analyze_market_structure(hist) -> Dict:
+        """Identify trend, swing structure, and meaningful support/resistance."""
+        if hist is None or len(hist) < 20:
+            return {
+                "trend": "Unavailable",
+                "structure": "Insufficient history",
+                "swing_high": None,
+                "swing_low": None,
+                "support": None,
+                "resistance": None,
+            }
+        close = hist["Close"]
+        ema20 = CaptionComposer.ema(close, 20).iloc[-1]
+        sma50 = CaptionComposer.sma(close, 50).iloc[-1] if len(hist) >= 50 else close.iloc[-1]
+        sma200 = CaptionComposer.sma(close, 200).iloc[-1] if len(hist) >= 200 else close.iloc[-1]
+        price = float(close.iloc[-1])
+        if price > ema20 > sma50:
+            trend = "Uptrend"
+        elif price < ema20 < sma50:
+            trend = "Downtrend"
+        else:
+            trend = "Neutral / Choppy"
+
+        recent = hist.tail(20)
+        prior = hist.iloc[:-5].tail(20) if len(hist) > 25 else hist.iloc[:-1]
+        recent_high = float(recent["High"].max())
+        recent_low = float(recent["Low"].min())
+        prior_high = float(prior["High"].max())
+        prior_low = float(prior["Low"].min())
+        if price >= prior_high:
+            structure = "Higher high / breakout"
+        elif price <= prior_low:
+            structure = "Lower low / breakdown"
+        elif recent_high > prior_high and recent_low > prior_low:
+            structure = "Higher highs and higher lows"
+        elif recent_high < prior_high and recent_low < prior_low:
+            structure = "Lower highs and lower lows"
+        else:
+            structure = "Range / mixed structure"
+
+        return {
+            "trend": trend,
+            "structure": structure,
+            "ema20": round(float(ema20), 2),
+            "sma50": round(float(sma50), 2),
+            "sma200": round(float(sma200), 2),
+            "swing_high": round(recent_high, 2),
+            "swing_low": round(recent_low, 2),
+            "support": round(recent_low, 2),
+            "resistance": round(recent_high, 2),
+        }
+
+    @staticmethod
+    def analyze_momentum(hist) -> Dict:
+        if hist is None or len(hist) < 27:
+            return {"rsi_direction": "Unavailable", "macd": "Unavailable",
+                    "reversal_confirmation": "None", "rsi": None}
+        close = hist["Close"]
+        rsi_series = []
+        period = 14
+        for index in range(period, len(close)):
+            rsi_series.append(CaptionComposer.calculate_rsi(close.iloc[:index + 1], period))
+        current_rsi = float(rsi_series[-1]) if rsi_series else float(CaptionComposer.calculate_rsi(close))
+        prior_rsi = float(rsi_series[-2]) if len(rsi_series) > 1 else current_rsi
+        rsi_direction = "Rising" if current_rsi > prior_rsi else "Falling" if current_rsi < prior_rsi else "Flat"
+
+        ema12 = CaptionComposer.ema(close, 12)
+        ema26 = CaptionComposer.ema(close, 26)
+        macd_line = ema12 - ema26
+        signal = macd_line.ewm(span=9, adjust=False).mean()
+        macd_state = "Bullish" if macd_line.iloc[-1] > signal.iloc[-1] else "Bearish"
+        if len(macd_line) > 1:
+            crossover = "Bullish crossover" if macd_line.iloc[-1] > signal.iloc[-1] and macd_line.iloc[-2] <= signal.iloc[-2] else (
+                "Bearish crossover" if macd_line.iloc[-1] < signal.iloc[-1] and macd_line.iloc[-2] >= signal.iloc[-2] else "None"
+            )
+        else:
+            crossover = "None"
+
+        return {
+            "rsi": round(current_rsi, 2),
+            "rsi_direction": rsi_direction,
+            "macd": macd_state,
+            "macd_value": round(float(macd_line.iloc[-1]), 4),
+            "macd_signal": round(float(signal.iloc[-1]), 4),
+            "reversal_confirmation": crossover,
+        }
+
+    @staticmethod
+    def analyze_volume(hist) -> Dict:
+        if hist is None or len(hist) < 20 or "Volume" not in hist:
+            return {"relative_volume": None, "pressure": "Unavailable", "status": "Unavailable"}
+        recent = hist.tail(20)
+        avg_volume = float(recent["Volume"].iloc[:-1].mean()) if len(recent) > 1 else float(recent["Volume"].mean())
+        current_volume = float(recent["Volume"].iloc[-1])
+        relative_volume = current_volume / avg_volume if avg_volume > 0 else 0
+        row = recent.iloc[-1]
+        spread = float(row["High"] - row["Low"])
+        if spread > 0:
+            close_location = (float(row["Close"]) - float(row["Low"])) / spread
+        else:
+            close_location = 0.5
+        if close_location >= 0.67:
+            pressure = "Buying pressure"
+        elif close_location <= 0.33:
+            pressure = "Selling pressure"
+        else:
+            pressure = "Balanced pressure"
+        return {
+            "relative_volume": round(relative_volume, 2),
+            "pressure": pressure,
+            "status": "High" if relative_volume >= 1.5 else "Normal" if relative_volume >= 0.8 else "Low",
+        }
+
+    @staticmethod
+    def sector_relative_strength(ticker: str, hist, spy_hist) -> Dict:
+        if hist is None or spy_hist is None or len(hist) < 20 or len(spy_hist) < 20:
+            return {"status": "Unavailable", "ticker_20d": None, "spy_20d": None, "relative": None}
+        ticker_return = float(hist["Close"].pct_change(20).iloc[-1])
+        spy_return = float(spy_hist["Close"].pct_change(20).iloc[-1])
+        relative = ticker_return - spy_return
+        if relative > 0.02:
+            status = "Outperforming SPY"
+        elif relative < -0.02:
+            status = "Underperforming SPY"
+        else:
+            status = "In line with SPY"
+        return {
+            "status": status,
+            "ticker_20d": round(ticker_return * 100, 2),
+            "spy_20d": round(spy_return * 100, 2),
+            "relative": round(relative * 100, 2),
+        }
+
+    @staticmethod
+    def timeframe_signal(hist) -> str:
+        if hist is None or len(hist) < 20:
+            return "Unavailable"
+        close = hist["Close"]
+        ema20 = CaptionComposer.ema(close, 20).iloc[-1]
+        sma50 = CaptionComposer.sma(close, 50).iloc[-1] if len(hist) >= 50 else close.iloc[-1]
+        price = float(close.iloc[-1])
+        if price > ema20 and ema20 > sma50:
+            return "Bullish"
+        if price < ema20 and ema20 < sma50:
+            return "Bearish"
+        return "Neutral"
+
+    @staticmethod
+    def analyze_multi_timeframe(hist, intraday_hist) -> Dict:
+        weekly_rules = {"Close": "last"}
+        if "High" in hist:
+            weekly_rules["High"] = "max"
+        if "Low" in hist:
+            weekly_rules["Low"] = "min"
+        if "Volume" in hist:
+            weekly_rules["Volume"] = "sum"
+        weekly = hist.resample("W").agg(weekly_rules).dropna()
+        daily = hist
+        signals = {
+            "Weekly": CaptionComposer.timeframe_signal(weekly),
+            "Daily": CaptionComposer.timeframe_signal(daily),
+        }
+        if intraday_hist is not None and not intraday_hist.empty:
+            if len(intraday_hist) >= 4:
+                four_rules = {"Close": "last"}
+                if "High" in intraday_hist:
+                    four_rules["High"] = "max"
+                if "Low" in intraday_hist:
+                    four_rules["Low"] = "min"
+                if "Volume" in intraday_hist:
+                    four_rules["Volume"] = "sum"
+                four_hour = intraday_hist.resample("4h").agg(four_rules).dropna()
+            else:
+                four_hour = None
+            signals["4H"] = CaptionComposer.timeframe_signal(four_hour)
+            signals["1H"] = CaptionComposer.timeframe_signal(intraday_hist)
+        else:
+            signals["4H"] = "Unavailable"
+            signals["1H"] = "Unavailable"
+        known = [value for value in signals.values() if value != "Unavailable"]
+        bullish = known.count("Bullish")
+        bearish = known.count("Bearish")
+        if known and bullish == len(known):
+            alignment = "Aligned Bullish"
+        elif known and bearish == len(known):
+            alignment = "Aligned Bearish"
+        elif bullish and bearish:
+            alignment = "Mixed"
+        else:
+            alignment = "Neutral"
+        return {"alignment": alignment, "timeframes": signals}
+
+    @staticmethod
+    def analyze_market_regime(spy_hist, qqq_hist, vix_hist) -> Dict:
+        components = []
+        for name, hist in (("SPY", spy_hist), ("QQQ", qqq_hist)):
+            if hist is not None and len(hist) >= 50:
+                close = hist["Close"]
+                sma50 = close.rolling(50).mean().iloc[-1]
+                sma200 = close.rolling(200).mean().iloc[-1] if len(hist) >= 200 else sma50
+                price = float(close.iloc[-1])
+                if price > sma50 and sma50 >= sma200:
+                    components.append("Bullish")
+                elif price < sma50 and sma50 <= sma200:
+                    components.append("Bearish")
+                else:
+                    components.append("Neutral")
+            else:
+                components.append("Unavailable")
+        vix = float(vix_hist["Close"].iloc[-1]) if vix_hist is not None and not vix_hist.empty else None
+        if vix is not None:
+            if vix < 18:
+                components.append("Bullish")
+            elif vix > 25:
+                components.append("Bearish")
+            else:
+                components.append("Neutral")
+        else:
+            components.append("Unavailable")
+        known = [value for value in components if value != "Unavailable"]
+        if known.count("Bullish") >= 2 and not known.count("Bearish"):
+            regime = "Bullish"
+        elif known.count("Bearish") >= 2 and not known.count("Bullish"):
+            regime = "Bearish"
+        else:
+            regime = "Neutral"
+        return {"regime": regime, "SPY": components[0],
+                "QQQ": components[1], "VIX": components[2], "vix": round(vix, 2) if vix is not None else None}
     
     @staticmethod
     def analyze_market_outlook(stock_data: Dict, rsi: float) -> Dict:
@@ -920,6 +1218,13 @@ def generate_from_ticker(ticker: str) -> Dict[str, str]:
         "market_data_as_of": stock_data.get("market_data_as_of"),
         "stale_data": stock_data.get("stale_data", True),
         "technical_confirmation": stock_data.get("technical_confirmation", "none"),
+        "market_regime": stock_data.get("market_regime"),
+        "multi_timeframe": stock_data.get("multi_timeframe"),
+        "market_structure": stock_data.get("market_structure"),
+        "momentum": stock_data.get("momentum"),
+        "volume_intelligence": stock_data.get("volume_intelligence"),
+        "sector_strength": stock_data.get("sector_strength"),
+        "earnings_risk": stock_data.get("earnings_risk"),
         
         # Analyst consensus
         "consensus_rating": stock_data.get("consensus_rating", "N/A"),

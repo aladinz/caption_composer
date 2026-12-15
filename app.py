@@ -49,10 +49,25 @@ def get_caption(ticker):
                 'error': 'Invalid sizing parameters',
                 'message': 'account_size and risk_percent must be positive numbers'
             }), 400
+        scoring_weights = None
+        weights_param = request.args.get('weights')
+        if weights_param:
+            try:
+                import json
+                parsed_weights = json.loads(weights_param)
+                if not isinstance(parsed_weights, dict):
+                    raise ValueError
+                scoring_weights = parsed_weights
+            except (TypeError, ValueError, json.JSONDecodeError):
+                return jsonify({
+                    'error': 'Invalid scoring weights',
+                    'message': 'weights must be a JSON object'
+                }), 400
         result = generate_from_ticker(
             ticker.upper(),
             account_size=account_size,
-            risk_percent=risk_percent
+            risk_percent=risk_percent,
+            scoring_weights=scoring_weights
         )
         
         # Debug log to see what we're sending

@@ -248,6 +248,30 @@ Position sizing defaults to $100,000 account value and 1% risk. The web API acce
 `account_size` and `risk_percent` query parameters; the values are illustrative and
 are not personalized financial advice.
 
+## 🏁 Trade Readiness Scoring
+
+Falcon Oracle scores each setup from 0 to 100 using transparent weights:
+
+- Market regime: 15
+- Multi-timeframe alignment: 20
+- Market structure: 15
+- Momentum: 10
+- Volume: 10
+- Reward-to-risk quality: 15
+- Sector strength: 10
+- Earnings and news risk: 5
+
+Grades are A+ (85-100), A (70-84), B (55-69), C (40-54), and D (below 40).
+The API and UI show every weighted component, while mandatory safeguards remain
+separate: fresh validated data, technical or reversal confirmation, a defined
+stop and invalidation condition, and at least 1:1 reward-to-risk. Safeguards block
+the recommendation status but do not erase the descriptive score.
+
+Both trend-continuation and reversal setups are scored. Reversals require crossover
+or RSI/MACD reversal evidence, while continuations favor aligned trend, momentum,
+and volume. Weights are configurable; custom weights are normalized to 100 points.
+The API accepts a JSON `weights` query parameter.
+
 ## 🧭 Advanced Trading Intelligence
 
 - **Market regime:** SPY, QQQ, and VIX determine a Bullish, Bearish, or Neutral environment.

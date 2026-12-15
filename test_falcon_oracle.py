@@ -26,6 +26,67 @@ def history(direction, final_change, days_ago=1):
 
 
 class FalconOracleTests(unittest.TestCase):
+    def test_trade_readiness_grades_safeguards_and_setup_types(self):
+        bull_plan = {
+            "direction": "long", "reward_to_risk": 2.5,
+            "stop_loss": 95, "invalidation": "close below 95",
+        }
+        ready = CaptionComposer.calculate_trade_readiness(
+            market_regime={"regime": "Bullish"},
+            multi_timeframe={"alignment": "Aligned Bullish"},
+            market_structure={"trend": "Uptrend", "structure": "Higher highs and higher lows"},
+            momentum={"rsi_direction": "Rising", "macd": "Bullish",
+                      "reversal_confirmation": "None"},
+            volume_intelligence={"pressure": "Buying pressure", "status": "High"},
+            sector_strength={"status": "Outperforming SPY"},
+            earnings_risk={"risk": "Low", "news": "Positive"},
+            trade_plan=bull_plan,
+            stock_data={"stale_data": False, "data_source": "Yahoo Finance via yfinance",
+                        "technical_confirmation": "bullish"},
+        )
+        self.assertEqual(ready["setup_type"], "trend_continuation")
+        self.assertGreaterEqual(ready["score"], 85)
+        self.assertEqual(ready["grade"], "A+")
+        self.assertTrue(ready["ready"])
+        self.assertEqual(sum(ready["weights"].values()), 100)
+
+        reversal = CaptionComposer.calculate_trade_readiness(
+            market_regime={"regime": "Bearish"},
+            multi_timeframe={"alignment": "Mixed"},
+            market_structure={"trend": "Neutral / Choppy", "structure": "Range / mixed structure"},
+            momentum={"rsi_direction": "Rising", "macd": "Bullish",
+                      "reversal_confirmation": "Bullish crossover"},
+            volume_intelligence={"pressure": "Buying pressure", "status": "Normal"},
+            sector_strength={"status": "In line with SPY"},
+            earnings_risk={"risk": "Elevated", "news": "Mixed"},
+            trade_plan=bull_plan,
+            stock_data={"stale_data": True, "data_source": "Yahoo Finance via yfinance",
+                        "technical_confirmation": "bullish"},
+        )
+        self.assertEqual(reversal["setup_type"], "reversal")
+        self.assertFalse(reversal["ready"])
+        self.assertIn("Fresh, validated market data", reversal["safeguards_failed"])
+        self.assertIn("D", ("A+", "A", "B", "C", "D"))
+
+        custom = CaptionComposer.calculate_trade_readiness(
+            market_regime={"regime": "Bullish"},
+            multi_timeframe={"alignment": "Aligned Bullish"},
+            market_structure={"trend": "Uptrend", "structure": "Higher high / breakout"},
+            momentum={"rsi_direction": "Rising", "macd": "Bullish",
+                      "reversal_confirmation": "None"},
+            volume_intelligence={"pressure": "Buying pressure", "status": "High"},
+            sector_strength={"status": "Outperforming SPY"},
+            earnings_risk={"risk": "Low", "news": "Positive"},
+            trade_plan=bull_plan,
+            stock_data={"stale_data": False, "data_source": "Yahoo Finance via yfinance",
+                        "technical_confirmation": "bullish"},
+            weights={"market_regime": 20, "multi_timeframe": 20,
+                     "market_structure": 15, "momentum": 10, "volume": 10,
+                     "reward_to_risk": 10, "sector_strength": 10,
+                     "earnings_news_risk": 5},
+        )
+        self.assertAlmostEqual(sum(custom["weights"].values()), 100)
+
     def test_structure_atr_trade_plan_metrics(self):
         hist = history(-1, 15)
         plan = CaptionComposer.calculate_entry_exit_points(
@@ -193,9 +254,26 @@ class FalconOracleTests(unittest.TestCase):
             response = app.test_client().get(
                 "/api/caption/TEST?account_size=50000&risk_percent=2"
             )
+            custom_weights_response = app.test_client().get(
+                "/api/caption/TEST"
+                "?weights=%7B%22market_regime%22%3A20%2C%22multi_timeframe%22%3A20%2C"
+                "%22market_structure%22%3A15%2C%22momentum%22%3A10%2C%22volume%22%3A10%2C"
+                "%22reward_to_risk%22%3A10%2C%22sector_strength%22%3A10%2C"
+                "%22earnings_news_risk%22%3A5%7D"
+            )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["technical_confirmation"], "bullish")
         self.assertEqual(response.json["recommended_action"], "Consider a long setup")
+        self.assertEqual(custom_weights_response.status_code, 200)
+        self.assertAlmostEqual(
+            sum(custom_weights_response.json["trade_readiness"]["weights"].values()),
+            100,
+        )
+        self.assertIn("trade_readiness", response.json)
+        self.assertIn("score", response.json["trade_readiness"])
+        self.assertIn("grade", response.json["trade_readiness"])
+        self.assertIn("breakdown", response.json["trade_readiness"])
+        self.assertIn("mandatory_safeguards", response.json["trade_readiness"])
 
     def test_existing_cli_and_demo_work_with_simulated_data(self):
         data = CaptionComposer._generate_simulated_data("TEST")

@@ -72,7 +72,8 @@ class CaptionComposer:
     
     @staticmethod
     def fetch_stock_data(ticker: str, account_size: float = 100000.0,
-                         risk_percent: float = 1.0) -> Optional[Dict]:
+                         risk_percent: float = 1.0,
+                         scoring_weights: Optional[Dict] = None) -> Optional[Dict]:
         """
         Fetch comprehensive stock data including price, RSI, analyst ratings,
         price targets, earnings date, and technical levels.
@@ -215,6 +216,7 @@ class CaptionComposer:
 
             # Fetch recent news
             news_summary = CaptionComposer.fetch_news_summary(stock, ticker)
+            earnings_risk["news"] = news_summary.get("sentiment", "Unavailable")
             
             # Calculate support and resistance levels (simple pivot points)
             entry_exit = CaptionComposer.calculate_entry_exit_points(
@@ -230,6 +232,22 @@ class CaptionComposer:
                 "expected_holding_period": None, "invalidation": None,
                 "atr": None, "direction": "none"
             }
+            trade_readiness = CaptionComposer.calculate_trade_readiness(
+                market_regime=market_regime,
+                multi_timeframe=multi_timeframe,
+                market_structure=market_structure,
+                momentum=momentum,
+                volume_intelligence=volume_intelligence,
+                sector_strength=sector_strength,
+                earnings_risk=earnings_risk,
+                trade_plan=entry_exit,
+                stock_data={
+                    "stale_data": stale,
+                    "technical_confirmation": confirmation,
+                    "data_source": "Yahoo Finance via yfinance",
+                },
+                weights=scoring_weights,
+            )
             
             return {
                 "ticker": ticker.upper(),
@@ -268,6 +286,7 @@ class CaptionComposer:
                 "volume_intelligence": volume_intelligence,
                 "sector_strength": sector_strength,
                 "earnings_risk": earnings_risk,
+                "trade_readiness": trade_readiness,
             }
             
         except ImportError:
@@ -505,6 +524,25 @@ class CaptionComposer:
                                 "spy_20d": None, "relative": None},
             "earnings_risk": {"holding_period_days": 30, "risk": "Unavailable",
                               "date": None},
+            "trade_readiness": {
+                "score": 0,
+                "grade": "D",
+                "setup_type": "none",
+                "weights": {
+                    "market_regime": 15, "multi_timeframe": 20,
+                    "market_structure": 15, "momentum": 10, "volume": 10,
+                    "reward_to_risk": 15, "sector_strength": 10,
+                    "earnings_news_risk": 5,
+                },
+                "breakdown": {},
+                "mandatory_safeguards": [],
+                "safeguards_passed": [],
+                "safeguards_failed": ["Fresh, validated market data",
+                                      "Technical or reversal confirmation",
+                                      "Defined stop-loss and invalidation",
+                                      "Positive reward-to-risk of at least 1:1"],
+                "ready": False,
+            },
         }
 
     @staticmethod
@@ -642,6 +680,204 @@ class CaptionComposer:
             "invalidation": invalidation,
             "atr": round(atr_value, 2),
             "direction": direction_label,
+        }
+
+    @staticmethod
+    def calculate_trade_readiness(market_regime=None, multi_timeframe=None,
+                                  market_structure=None, momentum=None,
+                                  volume_intelligence=None, sector_strength=None,
+                                  earnings_risk=None, trade_plan=None,
+                                  stock_data=None, weights=None) -> Dict:
+        """Calculate a transparent 100-point trade-readiness score."""
+        default_weights = {
+            "market_regime": 15,
+            "multi_timeframe": 20,
+            "market_structure": 15,
+            "momentum": 10,
+            "volume": 10,
+            "reward_to_risk": 15,
+            "sector_strength": 10,
+            "earnings_news_risk": 5,
+        }
+        active_weights = dict(default_weights)
+        if weights:
+            active_weights.update({
+                key: float(value) for key, value in weights.items()
+                if key in active_weights
+            })
+        weight_total = sum(active_weights.values())
+        if weight_total <= 0:
+            active_weights = dict(default_weights)
+        elif abs(weight_total - 100) > 0.01:
+            factor = 100.0 / weight_total
+            active_weights = {key: value * factor for key, value in active_weights.items()}
+
+        market_regime = market_regime or {}
+        multi_timeframe = multi_timeframe or {}
+        market_structure = market_structure or {}
+        momentum = momentum or {}
+        volume_intelligence = volume_intelligence or {}
+        sector_strength = sector_strength or {}
+        earnings_risk = earnings_risk or {}
+        trade_plan = trade_plan or {}
+        stock_data = stock_data or {}
+
+        direction = trade_plan.get("direction", "none")
+        setup_type = "none"
+        if direction != "none":
+            trend = market_structure.get("trend", "")
+            structure = market_structure.get("structure", "")
+            mtf = multi_timeframe.get("alignment", "")
+            if direction == "long":
+                continuation = trend == "Uptrend" or "higher" in structure.lower() or "Aligned Bullish" in mtf
+                setup_type = "trend_continuation" if continuation else "reversal"
+            else:
+                continuation = trend == "Downtrend" or "lower" in structure.lower() or "Aligned Bearish" in mtf
+                setup_type = "trend_continuation" if continuation else "reversal"
+
+        def proportion(value, weight):
+            return round(weight * max(0.0, min(1.0, float(value))), 1)
+
+        breakdown = {}
+
+        regime = market_regime.get("regime", "Unavailable")
+        regime_factor = 1.0 if (
+            (direction == "long" and regime == "Bullish") or
+            (direction == "short" and regime == "Bearish")
+        ) else 0.5 if regime == "Neutral" else 0.2 if regime not in ("Unavailable", "unknown") else 0.0
+        breakdown["market_regime"] = proportion(regime_factor, active_weights["market_regime"])
+
+        alignment = multi_timeframe.get("alignment", "Unavailable")
+        mtf_factor = 1.0 if (
+            (direction == "long" and alignment == "Aligned Bullish") or
+            (direction == "short" and alignment == "Aligned Bearish")
+        ) else 0.5 if alignment in ("Neutral", "Mixed") else 0.0
+        breakdown["multi_timeframe"] = proportion(mtf_factor, active_weights["multi_timeframe"])
+
+        trend = market_structure.get("trend", "Unavailable")
+        structure = market_structure.get("structure", "Unavailable")
+        if direction == "long":
+            structure_factor = 1.0 if trend == "Uptrend" or "higher" in structure.lower() else 0.5
+        elif direction == "short":
+            structure_factor = 1.0 if trend == "Downtrend" or "lower" in structure.lower() else 0.5
+        else:
+            structure_factor = 0.0
+        breakdown["market_structure"] = proportion(structure_factor, active_weights["market_structure"])
+
+        rsi_direction = momentum.get("rsi_direction", "Unavailable")
+        macd = momentum.get("macd", "Unavailable")
+        crossover = momentum.get("reversal_confirmation", "None")
+        if setup_type == "reversal":
+            momentum_factor = 1.0 if (
+                (direction == "long" and crossover == "Bullish crossover") or
+                (direction == "short" and crossover == "Bearish crossover")
+            ) else 0.7
+        else:
+            momentum_factor = 1.0 if (
+                (direction == "long" and rsi_direction == "Rising" and macd == "Bullish") or
+                (direction == "short" and rsi_direction == "Falling" and macd == "Bearish")
+            ) else 0.5 if macd != "Unavailable" else 0.0
+        breakdown["momentum"] = proportion(momentum_factor, active_weights["momentum"])
+
+        pressure = volume_intelligence.get("pressure", "Unavailable")
+        volume_status = volume_intelligence.get("status", "Unavailable")
+        if direction == "long":
+            volume_factor = 1.0 if pressure == "Buying pressure" else 0.7 if pressure == "Balanced pressure" else 0.3
+        elif direction == "short":
+            volume_factor = 1.0 if pressure == "Selling pressure" else 0.7 if pressure == "Balanced pressure" else 0.3
+        else:
+            volume_factor = 0.0
+        if volume_status == "Low":
+            volume_factor *= 0.8
+        breakdown["volume"] = proportion(volume_factor, active_weights["volume"])
+
+        rr = trade_plan.get("reward_to_risk")
+        rr = float(rr) if rr is not None else 0.0
+        if rr >= 3:
+            rr_factor = 1.0
+        elif rr >= 2:
+            rr_factor = 0.8
+        elif rr >= 1.5:
+            rr_factor = 0.6
+        elif rr >= 1:
+            rr_factor = 0.4
+        else:
+            rr_factor = 0.0
+        breakdown["reward_to_risk"] = proportion(rr_factor, active_weights["reward_to_risk"])
+
+        sector = sector_strength.get("status", "Unavailable")
+        if (direction == "long" and sector == "Outperforming SPY") or (
+                direction == "short" and sector == "Underperforming SPY"):
+            sector_factor = 1.0
+        elif sector == "In line with SPY":
+            sector_factor = 0.5
+        elif sector == "Unavailable":
+            sector_factor = 0.0
+        else:
+            sector_factor = 0.2
+        breakdown["sector_strength"] = proportion(sector_factor, active_weights["sector_strength"])
+
+        earnings = earnings_risk.get("risk", "Unavailable")
+        news = earnings_risk.get("news", "Unavailable")
+        risk_factor = 1.0 if earnings in ("Low", "Unavailable") else 0.6 if earnings == "Elevated" else 0.3
+        if news == "Positive":
+            news_factor = 1.0
+        elif news == "Mixed":
+            news_factor = 0.6
+        elif news == "Negative":
+            news_factor = 0.3
+        else:
+            news_factor = 0.7
+        combined_risk_factor = (risk_factor + news_factor) / 2
+        breakdown["earnings_news_risk"] = proportion(combined_risk_factor, active_weights["earnings_news_risk"])
+
+        score = round(sum(breakdown.values()), 1)
+        if score >= 85:
+            grade = "A+"
+        elif score >= 70:
+            grade = "A"
+        elif score >= 55:
+            grade = "B"
+        elif score >= 40:
+            grade = "C"
+        else:
+            grade = "D"
+
+        mandatory_safeguards = [
+            "Fresh, validated market data",
+            "Technical or reversal confirmation",
+            "Defined stop-loss and invalidation",
+            "Positive reward-to-risk of at least 1:1",
+        ]
+        safeguards_passed = []
+        safeguards_failed = []
+        if stock_data.get("stale_data", True) or stock_data.get("data_source") == "simulated":
+            safeguards_failed.append("Fresh, validated market data")
+        else:
+            safeguards_passed.append("Fresh, validated market data")
+        if stock_data.get("technical_confirmation") not in ("bullish", "bearish"):
+            safeguards_failed.append("Technical or reversal confirmation")
+        else:
+            safeguards_passed.append("Technical or reversal confirmation")
+        if trade_plan.get("invalidation") and trade_plan.get("stop_loss"):
+            safeguards_passed.append("Defined stop-loss and invalidation")
+        else:
+            safeguards_failed.append("Defined stop-loss and invalidation")
+        if rr >= 1:
+            safeguards_passed.append("Positive reward-to-risk of at least 1:1")
+        else:
+            safeguards_failed.append("Positive reward-to-risk of at least 1:1")
+
+        return {
+            "score": score,
+            "grade": grade,
+            "setup_type": setup_type,
+            "weights": active_weights,
+            "breakdown": breakdown,
+            "mandatory_safeguards": mandatory_safeguards,
+            "safeguards_passed": safeguards_passed,
+            "safeguards_failed": safeguards_failed,
+            "ready": len(safeguards_failed) == 0,
         }
     
     @staticmethod
@@ -1253,7 +1489,8 @@ def generate_caption_echo(ticker: str, rsi: float = None, forecast_tone: str = N
 
 
 def generate_from_ticker(ticker: str, account_size: float = 100000.0,
-                         risk_percent: float = 1.0) -> Dict[str, str]:
+                         risk_percent: float = 1.0,
+                         scoring_weights: Optional[Dict] = None) -> Dict[str, str]:
     """
     Generate a complete caption echo from just a ticker symbol.
     Automatically fetches RSI and generates forecast tone.
@@ -1267,7 +1504,8 @@ def generate_from_ticker(ticker: str, account_size: float = 100000.0,
     """
     # Fetch comprehensive stock data
     stock_data = CaptionComposer.fetch_stock_data(
-        ticker, account_size=account_size, risk_percent=risk_percent
+        ticker, account_size=account_size, risk_percent=risk_percent,
+        scoring_weights=scoring_weights
     )
     
     if stock_data is None:
@@ -1304,6 +1542,7 @@ def generate_from_ticker(ticker: str, account_size: float = 100000.0,
         "volume_intelligence": stock_data.get("volume_intelligence"),
         "sector_strength": stock_data.get("sector_strength"),
         "earnings_risk": stock_data.get("earnings_risk"),
+        "trade_readiness": stock_data.get("trade_readiness"),
         
         # Analyst consensus
         "consensus_rating": stock_data.get("consensus_rating", "N/A"),

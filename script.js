@@ -114,6 +114,32 @@ function displayResults(data) {
     document.getElementById('tradeInvalidation').textContent =
         `Trade invalidation: ${data.invalidation || 'Unavailable without a confirmed setup.'}`;
 
+    const readiness = data.trade_readiness || {};
+    document.getElementById('readinessScore').textContent =
+        readiness.score === undefined ? 'N/A' : `${readiness.score.toFixed(1)} / 100`;
+    document.getElementById('readinessGrade').textContent = readiness.grade || 'D';
+    document.getElementById('setupType').textContent =
+        (readiness.setup_type || 'none').replace('_', ' ');
+    document.getElementById('readinessStatus').textContent =
+        readiness.ready ? 'Ready' : 'Safeguards not satisfied';
+
+    const breakdownContainer = document.getElementById('readinessBreakdown');
+    breakdownContainer.innerHTML = '';
+    const breakdown = readiness.breakdown || {};
+    const weights = readiness.weights || {};
+    Object.keys(weights).forEach(key => {
+        const row = document.createElement('div');
+        row.className = 'readiness-row';
+        const label = key.replace(/_/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+        row.textContent = `${label}: ${(breakdown[key] || 0).toFixed(1)} / ${weights[key].toFixed(1)}`;
+        breakdownContainer.appendChild(row);
+    });
+
+    const passed = readiness.safeguards_passed || [];
+    const failed = readiness.safeguards_failed || [];
+    document.getElementById('readinessSafeguards').textContent =
+        `Passed: ${passed.length ? passed.join('; ') : 'none'} | Failed: ${failed.length ? failed.join('; ') : 'none'}`;
+
     // Advanced intelligence
     const regime = data.market_regime || {};
     document.getElementById('regime').textContent = regime.regime || 'Unavailable';

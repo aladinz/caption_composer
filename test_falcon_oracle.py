@@ -26,6 +26,16 @@ def history(direction, final_change, days_ago=1):
 
 
 class FalconOracleTests(unittest.TestCase):
+    def test_unconfirmed_levels_keep_atr_and_pending_status(self):
+        hist = history(-1, 15)
+        plan = CaptionComposer.calculate_entry_exit_points(
+            hist, 115, 25, direction="none"
+        )
+        self.assertIsNone(plan["entry"])
+        self.assertIsNone(plan["exit"])
+        self.assertIsNone(plan["stop_loss"])
+        self.assertGreater(plan["atr"], 0)
+
     def test_ceremonial_decision_card_rules(self):
         base = {
             "market_regime": {"regime": "Bullish"},
@@ -311,6 +321,8 @@ class FalconOracleTests(unittest.TestCase):
         self.assertFalse(data["stale_data"])
         self.assertTrue(data["fetched_at"])
         self.assertTrue(data["market_data_as_of"])
+        self.assertIn("levels_status", data)
+        self.assertIn("levels_reason", data)
         self.assertIn("market_regime", data)
         self.assertIn("multi_timeframe", data)
         self.assertIn("market_structure", data)

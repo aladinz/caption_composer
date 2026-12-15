@@ -219,6 +219,11 @@ class CaptionComposer:
             earnings_risk["news"] = news_summary.get("sentiment", "Unavailable")
             
             # Calculate support and resistance levels (simple pivot points)
+            no_trade_plan = CaptionComposer.calculate_entry_exit_points(
+                hist, current_price, rsi, direction="none",
+                account_size=account_size, risk_percent=risk_percent,
+                earnings_days=days_to_earnings
+            )
             entry_exit = CaptionComposer.calculate_entry_exit_points(
                 hist, current_price, rsi, direction=confirmation,
                 account_size=account_size, risk_percent=risk_percent,
@@ -230,8 +235,18 @@ class CaptionComposer:
                 "reward_to_risk": None, "position_size": None,
                 "position_shares": 0, "position_value": None,
                 "expected_holding_period": None, "invalidation": None,
-                "atr": None, "direction": "none"
+                "atr": no_trade_plan["atr"], "direction": "none"
             }
+            if stale:
+                levels_status = "Unavailable — stale or incomplete market data"
+                levels_reason = "Strategic levels are held until fresh daily data is available."
+            elif confirmation not in ("bullish", "bearish"):
+                levels_status = "Pending confirmation"
+                levels_reason = ("No entry/target/stop plan is published until the "
+                                 "completed-bar RSI and price-break confirmation is satisfied.")
+            else:
+                levels_status = "Confirmation active"
+                levels_reason = f"{confirmation.title()} setup; levels are illustrative and not orders."
             trade_readiness = CaptionComposer.calculate_trade_readiness(
                 market_regime=market_regime,
                 multi_timeframe=multi_timeframe,
@@ -273,6 +288,8 @@ class CaptionComposer:
                 "invalidation": entry_exit["invalidation"],
                 "atr": entry_exit["atr"],
                 "trade_direction": entry_exit["direction"],
+                "levels_status": levels_status,
+                "levels_reason": levels_reason,
                 "news_summary": news_summary,
                 "data_source": "Yahoo Finance via yfinance",
                 "fetched_at": fetched_at.isoformat(),
@@ -494,6 +511,8 @@ class CaptionComposer:
             "invalidation": None,
             "atr": None,
             "trade_direction": "none",
+            "levels_status": "Unavailable — simulated data",
+            "levels_reason": "No live confirmation; strategic levels are disabled.",
             "risk_per_share": None,
             "reward_per_share": None,
             "reward_to_risk": None,
@@ -1808,6 +1827,8 @@ def generate_from_ticker(ticker: str, account_size: float = 100000.0,
         "invalidation": stock_data.get("invalidation"),
         "atr": stock_data.get("atr"),
         "trade_direction": stock_data.get("trade_direction"),
+        "levels_status": stock_data.get("levels_status"),
+        "levels_reason": stock_data.get("levels_reason"),
         
         # Market outlook
         "sentiment": outlook_data.get("overall_sentiment"),

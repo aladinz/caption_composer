@@ -95,24 +95,35 @@ function displayResults(data) {
         : 'N/A';
     
     // Strategic Levels
-    document.getElementById('entry').textContent = formatPrice(data.entry_point);
-    document.getElementById('exit').textContent = formatPrice(data.exit_point);
-    document.getElementById('stop').textContent = formatPrice(data.stop_loss);
-    document.getElementById('upside').textContent = formatPercent(data.upside_potential);
-    document.getElementById('downside').textContent = formatPercent(data.downside_potential);
-    document.getElementById('riskPerShare').textContent = formatPrice(data.risk_per_share);
-    document.getElementById('rewardPerShare').textContent = formatPrice(data.reward_per_share);
+    document.getElementById('entry').textContent = formatLevel(data.entry_point, 'price');
+    document.getElementById('exit').textContent = formatLevel(data.exit_point, 'price');
+    document.getElementById('stop').textContent = formatLevel(data.stop_loss, 'price');
+    document.getElementById('upside').textContent = formatLevel(data.upside_potential, 'percent');
+    document.getElementById('downside').textContent = formatLevel(data.downside_potential, 'percent');
+    document.getElementById('riskPerShare').textContent = formatLevel(data.risk_per_share, 'price');
+    document.getElementById('rewardPerShare').textContent = formatLevel(data.reward_per_share, 'price');
     document.getElementById('rewardRisk').textContent =
         data.reward_to_risk === null || data.reward_to_risk === undefined
-        ? 'N/A'
+        ? '—'
         : `${parseFloat(data.reward_to_risk).toFixed(2)}:1`;
-    document.getElementById('atr').textContent = formatPrice(data.atr);
+    document.getElementById('atr').textContent = formatLevel(data.atr, 'price');
     document.getElementById('positionSize').textContent =
-        data.position_size || 'Unavailable';
+        data.position_size || 'Pending confirmation';
     document.getElementById('holdingPeriod').textContent =
-        data.expected_holding_period || 'Unavailable';
+        data.expected_holding_period || 'Pending confirmation';
     document.getElementById('tradeInvalidation').textContent =
-        `Trade invalidation: ${data.invalidation || 'Unavailable without a confirmed setup.'}`;
+        `Trade invalidation: ${data.invalidation || 'Pending confirmation; no stop or invalidation is active yet.'}`;
+    document.getElementById('levelsStatusLabel').textContent =
+        data.levels_status || 'Pending confirmation';
+    document.getElementById('levelsStatusReason').textContent =
+        data.levels_reason || 'Strategic levels are held until a fresh bullish or bearish setup is confirmed.';
+    [
+        'entry', 'exit', 'stop', 'upside', 'downside',
+        'riskPerShare', 'rewardPerShare', 'rewardRisk', 'atr'
+    ].forEach(id => {
+        const element = document.getElementById(id);
+        element.classList.toggle('pending', element.textContent === '—' || element.textContent === 'N/A');
+    });
 
     const readiness = data.trade_readiness || {};
     document.getElementById('readinessScore').textContent =
@@ -305,6 +316,13 @@ function showError(message) {
 }
 
 // Formatting functions
+function formatLevel(value, type) {
+    if (value === null || value === undefined || isNaN(value)) {
+        return '—';
+    }
+    return type === 'percent' ? formatPercent(value) : formatPrice(value);
+}
+
 function formatPrice(price) {
     if (price === null || price === undefined || isNaN(price)) {
         return 'N/A';

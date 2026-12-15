@@ -253,6 +253,10 @@ body {
     color: var(--warning-color);
 }
 
+.value.pending {
+    color: var(--text-secondary);
+}
+
 /* Outlook */
 .outlook-content {
     display: flex;
@@ -423,6 +427,27 @@ body {
     border-radius: 8px;
     background: rgba(255,255,255,0.05);
     color: var(--text-primary);
+}
+
+.levels-status {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 12px 0;
+    padding: 10px 12px;
+    border: 1px solid rgba(251, 191, 36, 0.24);
+    border-radius: 8px;
+    background: rgba(251, 191, 36, 0.055);
+}
+
+.levels-status strong {
+    color: #fbbf24;
+    white-space: nowrap;
+}
+
+.levels-status span {
+    color: var(--text-secondary);
+    font-size: 0.85rem;
 }
 
 .ceremonial-decision-card {

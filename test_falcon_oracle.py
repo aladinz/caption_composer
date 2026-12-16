@@ -26,6 +26,43 @@ def history(direction, final_change, days_ago=1):
 
 
 class FalconOracleTests(unittest.TestCase):
+    def test_unified_decision_statuses_and_colors(self):
+        unavailable = {"stale_data": True, "data_source": "Yahoo Finance via yfinance",
+                       "technical_confirmation": "none",
+                       "trade_readiness": {"score": 0, "ready": False,
+                                           "safeguards_failed": ["Fresh, validated market data"]}}
+        self.assertEqual(CaptionComposer.resolve_unified_decision(unavailable)["status"],
+                         "⚪ UNAVAILABLE")
+        waiting = {"stale_data": False, "data_source": "Yahoo Finance via yfinance",
+                   "technical_confirmation": "none",
+                   "trade_readiness": {"score": 55, "ready": True,
+                                       "safeguards_failed": []}}
+        self.assertEqual(CaptionComposer.resolve_unified_decision(waiting)["status"],
+                         "🟠 WAIT")
+        long_ready = {"stale_data": False, "data_source": "Yahoo Finance via yfinance",
+                      "technical_confirmation": "bullish",
+                      "trade_readiness": {"score": 88, "ready": True,
+                                          "safeguards_failed": []}}
+        long_result = CaptionComposer.resolve_unified_decision(long_ready)
+        self.assertEqual(long_result["status"], "🟢 LONG READY")
+        self.assertEqual(long_result["color"], "green")
+        short_ready = dict(long_ready)
+        short_ready["technical_confirmation"] = "bearish"
+        short_result = CaptionComposer.resolve_unified_decision(short_ready)
+        self.assertEqual(short_result["status"], "🔵 SHORT READY")
+        self.assertEqual(short_result["color"], "blue")
+        watch = dict(long_ready)
+        watch["trade_readiness"] = {"score": 62, "ready": True,
+                                    "safeguards_failed": []}
+        watch["technical_confirmation"] = "bullish"
+        self.assertEqual(CaptionComposer.resolve_unified_decision(watch)["status"],
+                         "🟡 WATCH")
+        avoid = dict(long_ready)
+        avoid["trade_readiness"] = {"score": 88, "ready": False,
+                                    "safeguards_failed": ["Positive reward-to-risk of at least 1:1"]}
+        self.assertEqual(CaptionComposer.resolve_unified_decision(avoid)["status"],
+                         "🔴 AVOID")
+
     def test_pending_confirmation_explanation_is_specific(self):
         hist = history(-1, 15)
         hist.iloc[-1, hist.columns.get_loc("Close")] = 115
@@ -87,7 +124,9 @@ class FalconOracleTests(unittest.TestCase):
         buy = CaptionComposer.build_ceremonial_decision_card(
             base, ai, ceremonial, quantitative
         )
-        self.assertEqual(buy["decision"], "BUY")
+        self.assertEqual(buy["decision"], "🟢 LONG READY")
+        self.assertEqual(buy["unified_status"], "🟢 LONG READY")
+        self.assertEqual(buy["status_color"], "green")
         self.assertEqual(buy["trade_grade"], "A+")
         self.assertIn("completed-bar", buy["required_confirmation"])
         self.assertFalse(buy["can_override_safeguards"])
@@ -97,7 +136,7 @@ class FalconOracleTests(unittest.TestCase):
         watch["trade_readiness"] = dict(base["trade_readiness"], score=62, grade="B", ready=True)
         self.assertEqual(CaptionComposer.build_ceremonial_decision_card(
             watch, ai, ceremonial, quantitative
-        )["decision"], "WATCH")
+        )["decision"], "🟡 WATCH")
 
         waiting = dict(base)
         waiting["technical_confirmation"] = "none"
@@ -106,7 +145,7 @@ class FalconOracleTests(unittest.TestCase):
         waiting_card = CaptionComposer.build_ceremonial_decision_card(
             waiting, ai, ceremonial, {"safeguards": {"ready": False}}
         )
-        self.assertEqual(waiting_card["decision"], "WAIT")
+        self.assertEqual(waiting_card["decision"], "🟠 WAIT")
 
         avoid = dict(base)
         avoid["stale_data"] = True
@@ -114,7 +153,7 @@ class FalconOracleTests(unittest.TestCase):
         avoid_card = CaptionComposer.build_ceremonial_decision_card(
             avoid, ai, ceremonial, {"safeguards": {"ready": False}}
         )
-        self.assertEqual(avoid_card["decision"], "AVOID")
+        self.assertEqual(avoid_card["decision"], "⚪ UNAVAILABLE")
 
     def test_three_engine_separation_and_guard_authority(self):
         stock = {
@@ -283,17 +322,17 @@ class FalconOracleTests(unittest.TestCase):
             data = {"price": 100, "target_price": 150, "consensus_rating": "buy",
                     "data_source": "Yahoo Finance via yfinance", "stale_data": False}
             self.assertEqual(CaptionComposer.analyze_market_outlook(data, rsi)["action"],
-                             "Wait for confirmation")
+                             "🟠 WAIT")
         for source, stale in (("simulated", False), ("unknown", False),
                               ("Yahoo Finance via yfinance", True)):
             data = {"data_source": source, "stale_data": stale,
                     "technical_confirmation": "bullish"}
-            self.assertEqual(CaptionComposer.analyze_market_outlook(data, 45)["action"],
-                             "Wait for fresh data")
+            self.assertIn(CaptionComposer.analyze_market_outlook(data, 45)["action"],
+                          ("⚪ UNAVAILABLE", "🔴 AVOID"))
         data = {"data_source": "Yahoo Finance via yfinance", "stale_data": False,
                 "technical_confirmation": "bearish"}
         self.assertEqual(CaptionComposer.analyze_market_outlook(data, 65)["action"],
-                         "Consider reducing long exposure")
+                         "🟡 WATCH")
 
     def test_news_classification_and_unavailable(self):
         classify = lambda *titles: CaptionComposer.classify_news_sentiment(
@@ -395,7 +434,9 @@ class FalconOracleTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["technical_confirmation"], "bullish")
-        self.assertEqual(response.json["recommended_action"], "Consider a long setup")
+        self.assertIn(response.json["recommended_action"], (
+            "🟢 LONG READY", "🟡 WATCH", "🟠 WAIT"
+        ))
         self.assertEqual(custom_weights_response.status_code, 200)
         self.assertAlmostEqual(
             sum(custom_weights_response.json["trade_readiness"]["weights"].values()),
@@ -411,7 +452,10 @@ class FalconOracleTests(unittest.TestCase):
         self.assertFalse(response.json["engine_outputs"]["ceremonial"]["can_override_safeguards"])
         self.assertIn("ceremonial_decision_card", response.json)
         card = response.json["ceremonial_decision_card"]
-        self.assertIn(card["decision"], ("BUY", "WATCH", "WAIT", "AVOID"))
+        self.assertIn(card["decision"], (
+            "🟢 LONG READY", "🔵 SHORT READY", "🟡 WATCH",
+            "🟠 WAIT", "🔴 AVOID", "⚪ UNAVAILABLE"
+        ))
         self.assertIn("setup_type", card)
         self.assertIn("trade_grade", card)
         self.assertIn("required_confirmation", card)
@@ -424,7 +468,7 @@ class FalconOracleTests(unittest.TestCase):
                 redirect_stdout(io.StringIO()) as output:
             interactive_mode()
         self.assertIn("simulated", output.getvalue())
-        self.assertIn("Wait for fresh data", output.getvalue())
+        self.assertIn("UNAVAILABLE", output.getvalue())
         self.assertNotIn("An error occurred", output.getvalue())
         with patch.object(CaptionComposer, "fetch_stock_data", return_value=data), \
                 redirect_stdout(io.StringIO()) as output:

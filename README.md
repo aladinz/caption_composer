@@ -284,6 +284,20 @@ The card is advisory and cannot override the Quantitative Engine.
 The API exposes each engine separately under `engine_outputs`. The quantitative engine
 is always marked as authoritative, and the AI and ceremonial outputs remain advisory.
 
+## Unified Decision Engine
+
+All modules resolve to one standardized status:
+
+- 🟢 **LONG READY** — bullish confirmation and mandatory safeguards pass
+- 🔵 **SHORT READY** — bearish confirmation and mandatory safeguards pass
+- 🟡 **WATCH** — setup is informative but has not reached execution-ready strength
+- 🟠 **WAIT** — data is available, but the required confirmation is pending
+- 🔴 **AVOID** — a critical risk or structural safeguard fails
+- ⚪ **UNAVAILABLE** — data is missing, stale, simulated, or unknown
+
+Status precedence is UNAVAILABLE, AVOID, WAIT, WATCH, then directional READY.
+Preliminary levels never change the unified status.
+
 ## 🏁 Trade Readiness Scoring
 
 Falcon Oracle scores each setup from 0 to 100 using transparent weights:

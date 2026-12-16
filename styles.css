@@ -466,6 +466,22 @@ body {
     color: #ff9e9e;
 }
 
+.unified-long,
+.unified-short,
+.unified-watch,
+.unified-wait,
+.unified-avoid,
+.unified-unavailable {
+    font-weight: 750;
+}
+
+.unified-long { color: #62d9a7 !important; }
+.unified-short { color: #73a9ff !important; }
+.unified-watch { color: #f4cf7a !important; }
+.unified-wait { color: #ffb86b !important; }
+.unified-avoid { color: #ff9e9e !important; }
+.unified-unavailable { color: #aab6c8 !important; }
+
 .confirmation-detail {
     margin: -4px 0 14px;
     color: #b8c5dc;

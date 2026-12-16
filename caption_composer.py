@@ -1355,6 +1355,10 @@ class CaptionComposer:
             rsi, current_price, target_price, consensus,
             upside_potential, days_to_earnings, analyst_sentiment
         )
+
+        unified_decision = CaptionComposer.resolve_unified_decision(stock_data)
+        action = unified_decision["status"]
+        overall_sentiment = unified_decision["status"]
         
         return {
             "outlook": outlook,
@@ -1488,6 +1492,63 @@ class CaptionComposer:
         }
 
     @staticmethod
+    def resolve_unified_decision(stock_data: Dict) -> Dict:
+        """Resolve all modules to one of six standardized decision statuses."""
+        readiness = stock_data.get("trade_readiness") or {}
+        confirmation = stock_data.get("technical_confirmation", "none")
+        stale = bool(stock_data.get("stale_data", True))
+        data_source = stock_data.get("data_source", "unknown")
+        failed = readiness.get("safeguards_failed", [])
+
+        structural_failures = {
+            "Fresh, validated market data",
+            "Defined stop-loss and invalidation",
+            "Positive reward-to-risk of at least 1:1",
+        }
+        if stale or data_source in ("simulated", "unknown"):
+            status = "⚪ UNAVAILABLE"
+        elif confirmation not in ("bullish", "bearish"):
+            status = "🟠 WAIT"
+        elif any(failure in structural_failures for failure in failed):
+            status = "🔴 AVOID"
+        elif not readiness.get("ready", False):
+            status = "🟡 WATCH"
+        elif confirmation == "bullish" and float(readiness.get("score", 0)) >= 70:
+            status = "🟢 LONG READY"
+        elif confirmation == "bearish" and float(readiness.get("score", 0)) >= 70:
+            status = "🔵 SHORT READY"
+        else:
+            status = "🟡 WATCH"
+
+        if status == "🟢 LONG READY":
+            posture = "Direction confirmed for an execution-ready long plan."
+        elif status == "🔵 SHORT READY":
+            posture = "Direction confirmed for an execution-ready short plan."
+        elif status == "🟡 WATCH":
+            posture = "Observe and prepare; do not preempt confirmation."
+        elif status == "🟠 WAIT":
+            posture = "Preserve capital and await explicit confirmation."
+        elif status == "🔴 AVOID":
+            posture = "No trade; risk and data safeguards dominate."
+        else:
+            posture = "No decision until reliable market data is available."
+
+        return {
+            "status": status,
+            "color": {
+                "🟢 LONG READY": "green",
+                "🔵 SHORT READY": "blue",
+                "🟡 WATCH": "yellow",
+                "🟠 WAIT": "orange",
+                "🔴 AVOID": "red",
+                "⚪ UNAVAILABLE": "gray",
+            }[status],
+            "posture": posture,
+            "confirmation": confirmation,
+            "safeguards_failed": failed,
+        }
+
+    @staticmethod
     def build_ceremonial_decision_card(stock_data: Dict, ai: Dict,
                                        ceremonial: Dict,
                                        quantitative: Dict) -> Dict:
@@ -1505,38 +1566,9 @@ class CaptionComposer:
         rr = stock_data.get("reward_to_risk")
         confirmation = stock_data.get("technical_confirmation", "none")
 
-        structural_risk = False
-        for safeguard in failed:
-            if safeguard in (
-                "Fresh, validated market data",
-                "Defined stop-loss and invalidation",
-                "Positive reward-to-risk of at least 1:1",
-            ):
-                structural_risk = True
-
-        if structural_risk:
-            decision = "AVOID"
-        elif stock_data.get("stale_data", True) or stock_data.get("data_source") == "simulated":
-            decision = "AVOID"
-        elif confirmation not in ("bullish", "bearish"):
-            decision = "WAIT"
-        elif not readiness.get("ready", False):
-            decision = "WAIT"
-        elif score >= 70:
-            decision = "BUY"
-        elif score >= 40:
-            decision = "WATCH"
-        else:
-            decision = "AVOID"
-
-        if decision == "BUY":
-            posture = "Engaged only with the quantified plan"
-        elif decision == "WATCH":
-            posture = "Observe and prepare; do not preempt confirmation"
-        elif decision == "WAIT":
-            posture = "Preserve capital and await explicit confirmation"
-        else:
-            posture = "No trade; risk and data safeguards dominate"
+        unified_decision = CaptionComposer.resolve_unified_decision(stock_data)
+        decision = unified_decision["status"]
+        posture = unified_decision["posture"]
 
         if confirmation == "bullish":
             required_confirmation = ("Fresh completed-bar close above the previous high "
@@ -1579,6 +1611,8 @@ class CaptionComposer:
                 "Have I verified fresh data, honored the stop, and confirmed the setup "
                 "before risking capital?"
             ),
+            "unified_status": unified_decision["status"],
+            "status_color": unified_decision["color"],
             "can_override_safeguards": False,
             "authority": "Quantitative Engine",
         }
@@ -1881,6 +1915,7 @@ def generate_from_ticker(ticker: str, account_size: float = 100000.0,
         "earnings_risk": stock_data.get("earnings_risk"),
         "trade_readiness": stock_data.get("trade_readiness"),
         "ceremonial_decision_card": ceremonial_decision_card,
+        "unified_decision": CaptionComposer.resolve_unified_decision(stock_data),
         "engine_outputs": {
             "quantitative": quantitative_engine,
             "ai_interpretation": ai_interpretation,

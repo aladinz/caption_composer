@@ -113,8 +113,9 @@ function displayResults(data) {
         data.expected_holding_period || 'Pending confirmation';
     document.getElementById('tradeInvalidation').textContent =
         `Trade invalidation: ${data.invalidation || 'Pending confirmation; no stop or invalidation is active yet.'}`;
-    document.getElementById('levelsStatusLabel').textContent =
-        data.levels_status || 'Pending confirmation';
+    const unifiedForLevels = data.unified_decision?.status || '⚪ UNAVAILABLE';
+    document.getElementById('levelsStatusLabel').textContent = unifiedForLevels;
+    applyUnifiedStatus(document.getElementById('levelsStatusLabel'), unifiedForLevels);
     document.getElementById('levelsStatusReason').textContent =
         data.levels_reason || 'Strategic levels are held until a fresh bullish or bearish setup is confirmed.';
     const confirmationStatus = data.confirmation_status || {};
@@ -162,13 +163,15 @@ function displayResults(data) {
     });
 
     const readiness = data.trade_readiness || {};
+    const unified = data.unified_decision || {};
+    const unifiedStatus = unified.status || '⚪ UNAVAILABLE';
+    applyUnifiedStatus(document.getElementById('readinessStatus'), unifiedStatus);
     document.getElementById('readinessScore').textContent =
         readiness.score === undefined ? 'N/A' : `${readiness.score.toFixed(1)} / 100`;
     document.getElementById('readinessGrade').textContent = readiness.grade || 'D';
     document.getElementById('setupType').textContent =
         (readiness.setup_type || 'none').replace('_', ' ');
-    document.getElementById('readinessStatus').textContent =
-        readiness.ready ? 'Ready' : 'Safeguards not satisfied';
+    document.getElementById('readinessStatus').textContent = unifiedStatus;
 
     const breakdownContainer = document.getElementById('readinessBreakdown');
     breakdownContainer.innerHTML = '';
@@ -188,7 +191,10 @@ function displayResults(data) {
         `Passed: ${passed.length ? passed.join('; ') : 'none'} | Failed: ${failed.length ? failed.join('; ') : 'none'}`;
 
     const decision = data.ceremonial_decision_card || {};
-    document.getElementById('decisionValue').textContent = decision.decision || 'WAIT';
+    const decisionStatus = decision.unified_status || data.unified_decision?.status || '🟠 WAIT';
+    const decisionElement = document.getElementById('decisionValue');
+    decisionElement.textContent = decisionStatus;
+    applyUnifiedStatus(decisionElement, decisionStatus);
     document.getElementById('decisionSetup').textContent = decision.setup_type || 'No confirmed setup';
     document.getElementById('decisionGrade').textContent = decision.trade_grade || 'D';
     document.getElementById('decisionScore').textContent =
@@ -296,9 +302,14 @@ function displayResults(data) {
         `${earningsRisk.date ? ` <span class="muted-divider">|</span> Earnings: ${escapeHtml(earningsRisk.date)}` : ''}`;
     
     // Market Outlook
-    document.getElementById('sentiment').textContent = data.sentiment || 'N/A';
+    const unifiedForDisplay = data.unified_decision?.status || '⚪ UNAVAILABLE';
+    const sentimentElement = document.getElementById('sentiment');
+    sentimentElement.textContent = unifiedForDisplay;
+    applyUnifiedStatus(sentimentElement, unifiedForDisplay);
     document.getElementById('trend').textContent = data.trend || 'N/A';
-    document.getElementById('action').textContent = data.recommended_action || 'N/A';
+    const actionElement = document.getElementById('action');
+    actionElement.textContent = unifiedForDisplay;
+    applyUnifiedStatus(actionElement, unifiedForDisplay);
     document.getElementById('outlook').textContent = data.outlook_description || 'N/A';
     document.getElementById('aiInsights').textContent = data.ai_insights || 'Analyzing market conditions...';
 
@@ -388,6 +399,17 @@ function escapeHtml(value) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
+}
+
+function applyUnifiedStatus(element, status) {
+    element.classList.remove('unified-long', 'unified-short', 'unified-watch',
+        'unified-wait', 'unified-avoid', 'unified-unavailable');
+    if (status.includes('LONG READY')) element.classList.add('unified-long');
+    else if (status.includes('SHORT READY')) element.classList.add('unified-short');
+    else if (status.includes('WATCH')) element.classList.add('unified-watch');
+    else if (status.includes('WAIT')) element.classList.add('unified-wait');
+    else if (status.includes('AVOID')) element.classList.add('unified-avoid');
+    else element.classList.add('unified-unavailable');
 }
 
 function applyStateClass(element, value) {

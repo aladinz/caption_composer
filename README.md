@@ -1,4 +1,4 @@
-# 🦅 Falcon Oracle 2.0
+# 🦅 Falcon Oracle 2.1 — Directional Intelligence Upgrade
 
 **Market Intelligence · Strategic Wisdom · Trading Discipline**
 
@@ -228,6 +228,12 @@ target or swing levels.
 ```
 
 ## 🎲 Strategic Trade Planning
+
+Preliminary planning is available before technical confirmation. It calculates
+illustrative Long and Short entry, target, stop, reward-to-risk, position sizing,
+and holding-period estimates from structure and ATR. Preliminary plans are not
+orders and are never execution-ready; they remain planning aids until the
+confirmation gate passes.
 
 Strategic levels are generated only for a fresh bullish or bearish RSI/price
 confirmation. Entry is anchored to current price and the 20-bar breakout/breakdown

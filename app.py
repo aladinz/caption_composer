@@ -90,12 +90,12 @@ def health_check():
     return jsonify({
         'status': 'healthy',
         'service': 'Falcon Oracle API',
-        'version': '2.0'
+        'version': '2.1'
     })
 
 if __name__ == '__main__':
     print("\n" + "="*80)
-    print("🦅 Falcon Oracle 2.0")
+    print("🦅 Falcon Oracle 2.1 — Directional Intelligence Upgrade")
     print("="*80)
     print("\n📊 Serving market data with poetic intelligence")
     print("🌐 Access at: http://localhost:5000")

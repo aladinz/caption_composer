@@ -227,6 +227,22 @@ class CaptionComposer:
                 account_size=account_size, risk_percent=risk_percent,
                 earnings_days=days_to_earnings
             )
+            preliminary_long = CaptionComposer.calculate_entry_exit_points(
+                hist, current_price, rsi, direction="bullish",
+                account_size=account_size, risk_percent=risk_percent,
+                earnings_days=days_to_earnings
+            )
+            preliminary_short = CaptionComposer.calculate_entry_exit_points(
+                hist, current_price, rsi, direction="bearish",
+                account_size=account_size, risk_percent=risk_percent,
+                earnings_days=days_to_earnings
+            )
+            preliminary_plans = {
+                "status": "PRELIMINARY",
+                "not_execution_ready": True,
+                "long": preliminary_long,
+                "short": preliminary_short,
+            }
             entry_exit = CaptionComposer.calculate_entry_exit_points(
                 hist, current_price, rsi, direction=confirmation,
                 account_size=account_size, risk_percent=risk_percent,
@@ -293,6 +309,7 @@ class CaptionComposer:
                 "levels_status": levels_status,
                 "levels_reason": levels_reason,
                 "confirmation_status": confirmation_status,
+                "preliminary_plans": preliminary_plans,
                 "news_summary": news_summary,
                 "data_source": "Yahoo Finance via yfinance",
                 "fetched_at": fetched_at.isoformat(),
@@ -516,6 +533,12 @@ class CaptionComposer:
             "trade_direction": "none",
             "levels_status": "Unavailable — simulated data",
             "levels_reason": "No live confirmation; strategic levels are disabled.",
+            "preliminary_plans": {
+                "status": "PRELIMINARY",
+                "not_execution_ready": True,
+                "long": None,
+                "short": None,
+            },
             "confirmation_status": {
                 "status": "pending",
                 "summary": "Pending confirmation",
@@ -1893,6 +1916,7 @@ def generate_from_ticker(ticker: str, account_size: float = 100000.0,
         "levels_status": stock_data.get("levels_status"),
         "levels_reason": stock_data.get("levels_reason"),
         "confirmation_status": stock_data.get("confirmation_status"),
+        "preliminary_plans": stock_data.get("preliminary_plans"),
         
         # Market outlook
         "sentiment": outlook_data.get("overall_sentiment"),
@@ -1917,7 +1941,7 @@ def interactive_mode():
     Prompts the user for ticker symbol and automatically fetches comprehensive trading intelligence.
     """
     print("=" * 80)
-    print("✨ Falcon Oracle 2.0 - Market Intelligence · Strategic Wisdom · Trading Discipline ✨")
+    print("✨ Falcon Oracle 2.1 - Market Intelligence · Strategic Wisdom · Trading Discipline ✨")
     print("=" * 80)
     print()
     print("Welcome, Trader. Let us weave your market moment into myth.")

@@ -127,6 +127,23 @@ function displayResults(data) {
     } else {
         confirmationDetail.textContent = 'Waiting for completed-bar confirmation.';
     }
+    const preliminaryPlans = data.preliminary_plans || {};
+    const renderPreliminaryPlan = (plan) => {
+        if (!plan || plan.entry === null || plan.entry === undefined) {
+            return 'Pending preliminary calculation';
+        }
+        const rr = plan.reward_to_risk === null || plan.reward_to_risk === undefined
+            ? 'N/A'
+            : `${parseFloat(plan.reward_to_risk).toFixed(2)}:1`;
+        return `Entry ${formatPrice(plan.entry)} | Target ${formatPrice(plan.exit)} | ` +
+            `Stop ${formatPrice(plan.stop_loss)} | R/R ${rr} | ` +
+            `${plan.position_shares || 0} shares | ` +
+            `${plan.expected_holding_period || 'Holding period unavailable'}`;
+    };
+    document.getElementById('preliminaryLong').textContent =
+        `${renderPreliminaryPlan(preliminaryPlans.long)} — preliminary planning only`;
+    document.getElementById('preliminaryShort').textContent =
+        `${renderPreliminaryPlan(preliminaryPlans.short)} — preliminary planning only`;
     const levelsStatus = document.getElementById('levelsStatus');
     levelsStatus.classList.remove('status-active', 'status-pending', 'status-avoided');
     if (data.technical_confirmation === 'bullish' || data.technical_confirmation === 'bearish') {

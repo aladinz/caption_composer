@@ -46,6 +46,21 @@ class FalconOracleTests(unittest.TestCase):
         self.assertIsNone(plan["stop_loss"])
         self.assertGreater(plan["atr"], 0)
 
+        preliminary_long = CaptionComposer.calculate_entry_exit_points(
+            hist, 115, 25, direction="bullish",
+            account_size=100000, risk_percent=1, earnings_days=10
+        )
+        preliminary_short = CaptionComposer.calculate_entry_exit_points(
+            hist, 115, 25, direction="bearish",
+            account_size=100000, risk_percent=1, earnings_days=10
+        )
+        self.assertGreater(preliminary_long["entry"], 0)
+        self.assertGreater(preliminary_long["reward_to_risk"], 0)
+        self.assertGreater(preliminary_long["position_shares"], 0)
+        self.assertGreater(preliminary_short["entry"], 0)
+        self.assertGreater(preliminary_short["reward_to_risk"], 0)
+        self.assertGreater(preliminary_short["position_shares"], 0)
+
     def test_ceremonial_decision_card_rules(self):
         base = {
             "market_regime": {"regime": "Bullish"},
@@ -334,6 +349,11 @@ class FalconOracleTests(unittest.TestCase):
         self.assertIn("levels_status", data)
         self.assertIn("levels_reason", data)
         self.assertIn("confirmation_status", data)
+        self.assertIn("preliminary_plans", data)
+        self.assertEqual(data["preliminary_plans"]["status"], "PRELIMINARY")
+        self.assertTrue(data["preliminary_plans"]["not_execution_ready"])
+        self.assertIsNotNone(data["preliminary_plans"]["long"]["entry"])
+        self.assertIsNotNone(data["preliminary_plans"]["short"]["entry"])
         self.assertIn("market_regime", data)
         self.assertIn("multi_timeframe", data)
         self.assertIn("market_structure", data)

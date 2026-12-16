@@ -406,6 +406,16 @@ class FalconOracleTests(unittest.TestCase):
         naive.index = naive.index.tz_localize(None)
         self.assertEqual(CaptionComposer.technical_confirmation(naive), "none")
 
+    def test_developing_momentum_setup_is_distinct_from_confirmed_action(self):
+        hist = pd.DataFrame({
+            "Close": [110 + i * 0.5 for i in range(18)] + [132.96],
+            "High": [111 + i * 0.5 for i in range(18)] + [133.50],
+            "Low": [109 + i * 0.5 for i in range(18)] + [131.80],
+        }, index=pd.date_range(end=pd.Timestamp.now(tz="UTC"), periods=19, freq="D"))
+        setups = CaptionComposer.detect_trade_setups(hist)
+        names = [candidate["name"] for candidate in setups["long"]]
+        self.assertIn("Bullish momentum continuation", names)
+
     def test_extremes_and_stale_or_simulated_data_never_trigger_actions(self):
         for rsi in (20, 80):
             data = {"price": 100, "target_price": 150, "consensus_rating": "buy",

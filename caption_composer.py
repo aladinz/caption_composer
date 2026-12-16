@@ -763,6 +763,28 @@ class CaptionComposer:
                 "reason": "Price reached or exceeded the 20 EMA without holding above it.",
             })
 
+        ema20_previous = float(ema20.iloc[-2])
+        if current > ema20_now and ema20_now > ema20_previous and rsi is not None and rsi >= 65:
+            confirmed = completed and current > prior_high
+            long_candidates.append({
+                "name": "Bullish momentum continuation",
+                "direction": "long",
+                "confirmed": confirmed,
+                "score": 70,
+                "confirmation": "Completed close above the prior 20-bar high while price and the 20 EMA are rising",
+                "reason": "Price is above a rising 20 EMA and momentum is elevated.",
+            })
+        if current < ema20_now and ema20_now < ema20_previous and rsi is not None and rsi <= 35:
+            confirmed = completed and current < prior_low
+            short_candidates.append({
+                "name": "Bearish momentum continuation",
+                "direction": "short",
+                "confirmed": confirmed,
+                "score": 70,
+                "confirmation": "Completed close below the prior 20-bar low while price and the 20 EMA are falling",
+                "reason": "Price is below a falling 20 EMA and momentum is weak.",
+            })
+
         if rsi is not None and rsi < 35 and prior_rsi is not None and rsi > prior_rsi:
             confirmed = completed and current > ema20_now
             long_candidates.append({

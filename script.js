@@ -134,8 +134,8 @@ function displayResults(data) {
                 planStatus.textContent = 'WAIT — PRELIMINARY';
                 planStatus.className = 'plan-status plan-status-watch';
             } else {
-                planStatus.textContent = 'NOT CREDIBLE';
-                planStatus.className = 'plan-status plan-status-reject';
+                planStatus.textContent = 'WAIT — CONFIRMATION PENDING';
+                planStatus.className = 'plan-status plan-status-watch';
             }
         } else if (hasLevels) {
             planStatus.textContent = 'EXECUTION CANDIDATE';

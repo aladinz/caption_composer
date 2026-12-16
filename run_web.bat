@@ -1,6 +1,7 @@
 @echo off
 REM Caption Composer - Web Interface Launcher
 REM Run this script to start the web server
+cd /d "%~dp0"
 
 echo.
 echo ==========================================

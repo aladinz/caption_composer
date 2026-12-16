@@ -73,7 +73,10 @@ class CaptionComposer:
     @staticmethod
     def fetch_stock_data(ticker: str, account_size: float = 100000.0,
                          risk_percent: float = 1.0,
-                         scoring_weights: Optional[Dict] = None) -> Optional[Dict]:
+                         scoring_weights: Optional[Dict] = None,
+                         buying_power: Optional[float] = None,
+                         min_reward_risk: float = 2.0,
+                         max_entry_atr: float = 1.25) -> Optional[Dict]:
         """
         Fetch comprehensive stock data including price, RSI, analyst ratings,
         price targets, earnings date, and technical levels.
@@ -225,17 +228,28 @@ class CaptionComposer:
             no_trade_plan = CaptionComposer.calculate_entry_exit_points(
                 hist, current_price, rsi, direction="none",
                 account_size=account_size, risk_percent=risk_percent,
-                earnings_days=days_to_earnings
+                earnings_days=days_to_earnings,
+                buying_power=buying_power,
+                min_reward_risk=min_reward_risk,
+                max_entry_atr=max_entry_atr
             )
             preliminary_long = CaptionComposer.calculate_entry_exit_points(
                 hist, current_price, rsi, direction="bullish",
                 account_size=account_size, risk_percent=risk_percent,
-                earnings_days=days_to_earnings
+                earnings_days=days_to_earnings,
+                buying_power=buying_power,
+                min_reward_risk=min_reward_risk,
+                max_entry_atr=max_entry_atr,
+                setup_type="bullish"
             )
             preliminary_short = CaptionComposer.calculate_entry_exit_points(
                 hist, current_price, rsi, direction="bearish",
                 account_size=account_size, risk_percent=risk_percent,
-                earnings_days=days_to_earnings
+                earnings_days=days_to_earnings,
+                buying_power=buying_power,
+                min_reward_risk=min_reward_risk,
+                max_entry_atr=max_entry_atr,
+                setup_type="bearish"
             )
             preliminary_plans = {
                 "status": "PRELIMINARY",
@@ -246,7 +260,11 @@ class CaptionComposer:
             entry_exit = CaptionComposer.calculate_entry_exit_points(
                 hist, current_price, rsi, direction=confirmation,
                 account_size=account_size, risk_percent=risk_percent,
-                earnings_days=days_to_earnings
+                earnings_days=days_to_earnings,
+                buying_power=buying_power,
+                min_reward_risk=min_reward_risk,
+                max_entry_atr=max_entry_atr,
+                setup_type=confirmation
             ) if confirmation in ("bullish", "bearish") and not stale else {
                 "entry": None, "exit": None, "stop_loss": None,
                 "upside_potential": None, "downside_potential": None,
@@ -256,15 +274,19 @@ class CaptionComposer:
                 "expected_holding_period": None, "invalidation": None,
                 "atr": no_trade_plan["atr"], "direction": "none"
             }
-            if stale:
-                levels_status = "Unavailable — stale or incomplete market data"
-                levels_reason = "Strategic levels are held until fresh daily data is available."
-            elif confirmation not in ("bullish", "bearish"):
-                levels_status = "Pending confirmation"
-                levels_reason = confirmation_status["reason"]
+            if confirmation in ("bullish", "bearish") and entry_exit.get("status") in ("WAIT", "AVOID"):
+                levels_status = f"🟠 WAIT" if entry_exit["status"] == "WAIT" else "🔴 AVOID"
+                levels_reason = entry_exit.get("reason", "No credible execution-ready setup")
             else:
-                levels_status = "Confirmation active"
-                levels_reason = f"{confirmation.title()} setup; levels are illustrative and not orders."
+                if stale:
+                    levels_status = "Unavailable — stale or incomplete market data"
+                    levels_reason = "Strategic levels are held until fresh daily data is available."
+                elif confirmation not in ("bullish", "bearish"):
+                    levels_status = "Pending confirmation"
+                    levels_reason = confirmation_status["reason"]
+                else:
+                    levels_status = "Confirmation active"
+                    levels_reason = f"{confirmation.title()} setup; levels are illustrative and not orders."
             trade_readiness = CaptionComposer.calculate_trade_readiness(
                 market_regime=market_regime,
                 multi_timeframe=multi_timeframe,
@@ -306,6 +328,8 @@ class CaptionComposer:
                 "invalidation": entry_exit["invalidation"],
                 "atr": entry_exit["atr"],
                 "trade_direction": entry_exit["direction"],
+                "execution_status": entry_exit.get("status", "WAIT"),
+                "execution_reason": entry_exit.get("reason"),
                 "levels_status": levels_status,
                 "levels_reason": levels_reason,
                 "confirmation_status": confirmation_status,
@@ -597,42 +621,197 @@ class CaptionComposer:
 
     @staticmethod
     def technical_confirmation(hist) -> str:
-        """Confirm an RSI recovery with a break of the previous daily bar."""
+        """Return the strongest independent confirmed setup direction."""
+        setups = CaptionComposer.detect_trade_setups(hist)
+        if setups["strongest"]["confirmed"]:
+            return "bullish" if setups["strongest"]["direction"] == "long" else "bearish"
+        return "none"
+
+    @staticmethod
+    def is_daily_bar_completed(hist) -> bool:
+        """Determine whether the latest daily bar is a completed exchange bar."""
+        if hist is None or hist.empty:
+            return False
         import pandas as pd
 
-        if len(hist) < 16:
-            return "none"
-        index_tz = hist.index.tz
-        if index_tz is None:
-            return "none"
-        today = datetime.now(index_tz).date()
-        if hist.index[-1].date() >= today:
-            return "none"
-        previous_rsi = CaptionComposer.calculate_rsi(hist['Close'].iloc[:-1])
-        current_rsi = CaptionComposer.calculate_rsi(hist['Close'])
-        previous, current = hist.iloc[-2], hist.iloc[-1]
-        if pd.isna(previous_rsi) or pd.isna(current_rsi):
-            return "none"
-        if previous_rsi < 30 <= current_rsi and current['Close'] > previous['High']:
-            return "bullish"
-        if previous_rsi > 70 >= current_rsi and current['Close'] < previous['Low']:
-            return "bearish"
-        return "none"
+        if hist.index[-1].tz is None:
+            return False
+
+        exchange_tz = hist.index[-1].tz
+        now = datetime.now(exchange_tz)
+        latest = hist.index[-1]
+        if latest.date() < now.date():
+            return True
+        if latest.date() > now.date():
+            return False
+
+        close_times = {
+            "America/New_York": (16, 0),
+            "America/Chicago": (15, 15),
+            "America/Los_Angeles": (13, 30),
+            "Europe/London": (16, 30),
+            "Europe/Berlin": (17, 30),
+            "Europe/Frankfurt": (17, 30),
+            "Asia/Tokyo": (15, 0),
+            "Asia/Hong_Kong": (16, 0),
+            "Australia/Sydney": (16, 0),
+        }
+        tz_name = getattr(exchange_tz, "zone", str(exchange_tz))
+        close_hour, close_minute = close_times.get(tz_name, (16, 0))
+        return now >= now.replace(hour=close_hour, minute=close_minute, second=0, microsecond=0)
+
+    @staticmethod
+    def detect_trade_setups(hist) -> Dict:
+        """Detect independent long and short setup candidates without RSI-only rules."""
+        import pandas as pd
+
+        empty = {
+            "strongest": {"name": "No credible setup", "direction": "none",
+                          "confirmed": False, "score": 0,
+                          "confirmation": "Missing sufficient market data"},
+            "long": [],
+            "short": [],
+        }
+        if (hist is None or len(hist) < 14 or
+                not {"Close", "High", "Low"}.issubset(hist.columns)):
+            return empty
+
+        numeric = hist[["Close", "High", "Low"]].apply(pd.to_numeric, errors="coerce")
+        if numeric.isna().any().any() or (numeric <= 0).any().any():
+            return empty
+        close = numeric["Close"]
+        high = numeric["High"]
+        low = numeric["Low"]
+        current = float(close.iloc[-1])
+        previous = float(close.iloc[-2])
+        ema20 = CaptionComposer.ema(close, 20)
+        sma50 = CaptionComposer.sma(close, 50)
+        ema20_now = float(ema20.iloc[-1])
+        sma50_now = float(sma50.iloc[-1]) if len(close) >= 50 and pd.notna(sma50.iloc[-1]) else ema20_now
+        recent20 = hist.tail(20)
+        recent_high = float(recent20["High"].max())
+        prior_high = float(recent20.iloc[:-1]["High"].max())
+        recent_low = float(recent20["Low"].min())
+        prior_low = float(recent20.iloc[:-1]["Low"].min())
+        rsi = CaptionComposer.calculate_rsi(close)
+        rsi = float(rsi) if pd.notna(rsi) else None
+        prior_rsi = CaptionComposer.calculate_rsi(close.iloc[:-1])
+        prior_rsi = float(prior_rsi) if pd.notna(prior_rsi) else None
+        completed = CaptionComposer.is_daily_bar_completed(hist)
+
+        long_candidates = []
+        short_candidates = []
+
+        if current > ema20_now > sma50_now:
+            confirmed = completed and current > prior_high
+            long_candidates.append({
+                "name": "Bullish trend continuation",
+                "direction": "long",
+                "confirmed": confirmed,
+                "score": 78,
+                "confirmation": "Close above the prior 20-bar high while price remains above the 20 EMA and 50 SMA",
+                "reason": "20 EMA is above 50 SMA and price is above both.",
+            })
+        if current < ema20_now < sma50_now:
+            confirmed = completed and current < prior_low
+            short_candidates.append({
+                "name": "Bearish trend continuation",
+                "direction": "short",
+                "confirmed": confirmed,
+                "score": 78,
+                "confirmation": "Close below the prior 20-bar low while price remains below the 20 EMA and 50 SMA",
+                "reason": "20 EMA is below 50 SMA and price is below both.",
+            })
+
+        pullback_low = float(low.tail(5).min())
+        if current > ema20_now and pullback_low <= ema20_now:
+            confirmed = completed and current > float(close.iloc[-2]) and current > ema20_now
+            long_candidates.append({
+                "name": "Bullish pullback recovery",
+                "direction": "long",
+                "confirmed": confirmed,
+                "score": 72,
+                "confirmation": "Close above the 20 EMA and above the prior close after touching support",
+                "reason": "Price pulled below or near the 20 EMA and recovered above it.",
+            })
+
+        pullback_high = float(high.tail(5).max())
+        if current < ema20_now and pullback_high >= ema20_now:
+            confirmed = completed and current < previous and current < ema20_now
+            short_candidates.append({
+                "name": "Bearish failed rally",
+                "direction": "short",
+                "confirmed": confirmed,
+                "score": 72,
+                "confirmation": "Close below the 20 EMA and prior close after a failed rally",
+                "reason": "Price reached or exceeded the 20 EMA without holding above it.",
+            })
+
+        if rsi is not None and rsi < 35 and prior_rsi is not None and rsi > prior_rsi:
+            confirmed = completed and current > ema20_now
+            long_candidates.append({
+                "name": "Oversold reversal",
+                "direction": "long",
+                "confirmed": confirmed,
+                "score": 68,
+                "confirmation": "RSI is rising and a completed close reclaiming the 20 EMA occurs",
+                "reason": "RSI is below 35 and improving.",
+            })
+        if rsi is not None and rsi > 65 and prior_rsi is not None and rsi < prior_rsi:
+            confirmed = completed and current < ema20_now
+            short_candidates.append({
+                "name": "Overbought reversal",
+                "direction": "short",
+                "confirmed": confirmed,
+                "score": 68,
+                "confirmation": "RSI is falling and a completed close below the 20 EMA occurs",
+                "reason": "RSI is above 65 and weakening.",
+            })
+
+        if completed and current > prior_high:
+            long_candidates.append({
+                "name": "Breakout",
+                "direction": "long",
+                "confirmed": True,
+                "score": 74,
+                "confirmation": "Completed close above the prior 20-bar high",
+                "reason": "Price cleared the prior 20-bar resistance.",
+            })
+        if completed and current < prior_low:
+            short_candidates.append({
+                "name": "Breakdown",
+                "direction": "short",
+                "confirmed": True,
+                "score": 74,
+                "confirmation": "Completed close below the prior 20-bar low",
+                "reason": "Price broke the prior 20-bar support.",
+            })
+
+        long_candidates.sort(key=lambda item: item["score"], reverse=True)
+        short_candidates.sort(key=lambda item: item["score"], reverse=True)
+        candidates = long_candidates + short_candidates
+        candidates.sort(key=lambda item: item["score"], reverse=True)
+        strongest = candidates[0] if candidates else empty["strongest"]
+        return {"strongest": strongest, "long": long_candidates, "short": short_candidates}
 
     @staticmethod
     def describe_confirmation_status(hist, rsi: float, confirmation: str) -> Dict:
         """Explain why a trade-level confirmation is active or pending."""
         import pandas as pd
 
-        if confirmation in ("bullish", "bearish"):
-            direction = "bullish" if confirmation == "bullish" else "bearish"
+        setups = CaptionComposer.detect_trade_setups(hist)
+        strongest = setups["strongest"]
+        if strongest["confirmed"]:
+            direction = "bullish" if strongest["direction"] == "long" else "bearish"
             return {
                 "status": "active",
-                "summary": f"{direction.title()} confirmation is active.",
+                "summary": f"{direction.title()} confirmation is active: {strongest['name']}.",
                 "reason": (
-                    f"RSI is {rsi:.2f}; the required completed-bar reversal and "
-                    "previous-bar price break are present."
+                    strongest["confirmation"] + f" The strongest developing setup is {strongest['name']}."
                 ),
+                "setup": strongest,
+                "long_candidates": setups["long"],
+                "short_candidates": setups["short"],
             }
 
         if hist is None or len(hist) < 16:
@@ -669,9 +848,15 @@ class CaptionComposer:
         return {
             "status": "pending",
             "summary": "Pending confirmation",
-            "reason": f"{bar_reason} Current RSI is {rsi:.2f}. {rule}",
+            "reason": (f"{bar_reason} Current RSI is {rsi:.2f}. "
+                       f"The strongest setup is {strongest['name'] if strongest else 'No credible setup'}; "
+                       f"required confirmation: {strongest['confirmation'] if strongest else 'No current technical rule has reached confirmation'}. "
+                       "RSI is not mandatory for every setup."),
             "previous_rsi": round(float(previous_rsi), 2) if pd.notna(previous_rsi) else None,
             "current_rsi": round(float(current_rsi), 2) if pd.notna(current_rsi) else None,
+            "setup": strongest,
+            "long_candidates": setups["long"],
+            "short_candidates": setups["short"],
         }
     
     @staticmethod
@@ -679,95 +864,224 @@ class CaptionComposer:
                                      direction: str = "bullish",
                                      account_size: float = 100000.0,
                                      risk_percent: float = 1.0,
-                                     earnings_days: Optional[int] = None) -> Dict:
+                                     earnings_days: Optional[int] = None,
+                                     buying_power: Optional[float] = None,
+                                     min_reward_risk: float = 2.0,
+                                     max_entry_atr: float = 1.25,
+                                     setup_type: Optional[str] = None) -> Dict:
         """Build a structure-, support/resistance-, and ATR-based trade plan."""
         import pandas as pd
 
-        if hist is None or len(hist) < 14 or "High" not in hist or "Low" not in hist:
+        def rejected(reason):
             return {"entry": None, "exit": None, "stop_loss": None,
                     "upside_potential": None, "downside_potential": None,
                     "risk_per_share": None, "reward_per_share": None,
                     "reward_to_risk": None, "position_size": None,
                     "position_shares": 0, "position_value": None,
                     "expected_holding_period": None, "invalidation": None,
-                    "atr": None, "direction": "none"}
+                    "atr": None, "direction": "none",
+                    "status": "AVOID" if "risk" in reason.lower() or "reward" in reason.lower() else "WAIT",
+                    "reason": reason}
 
-        recent = hist.tail(20)
+        if (hist is None or len(hist) < 14 or
+                not {"Close", "High", "Low"}.issubset(hist.columns)):
+            return rejected("Missing or insufficient OHLC history")
+
+        frame = hist[["Close", "High", "Low"]].apply(pd.to_numeric, errors="coerce")
+        if frame.isna().any().any() or (frame <= 0).any().any():
+            return rejected("One or more OHLC price inputs are missing or invalid")
+        if not pd.api.types.is_datetime64_any_dtype(hist.index):
+            return rejected("Market history has no valid timestamp index")
+
+        recent = frame.tail(20)
+        close = frame["Close"]
         recent_high = float(recent["High"].max())
         recent_low = float(recent["Low"].min())
+        current = float(current_price)
+        if not pd.notna(current) or current <= 0 or not pd.notna(close.iloc[-1]):
+            return rejected("Latest validated price is unavailable")
+        current = float(close.iloc[-1])
+
         high_low = recent["High"] - recent["Low"]
-        high_close = abs(recent["High"] - recent["Close"].shift())
-        low_close = abs(recent["Low"] - recent["Close"].shift())
-        true_range = pd.concat([high_low, high_close, low_close], axis=1).max(axis=1)
-        atr_value = float(true_range.rolling(14).mean().iloc[-1])
+        recent_close = recent["Close"]
+        high_close = abs(recent["High"] - recent_close.shift())
+        low_close = abs(recent["Low"] - recent_close.shift())
+        true_range = pd.concat([high_low, high_close, low_close], axis=1, sort=False).max(axis=1)
+        atr_series = true_range.rolling(14).mean()
+        atr_value = float(atr_series.iloc[-1]) if pd.notna(atr_series.iloc[-1]) else float("nan")
         if not pd.notna(atr_value) or atr_value <= 0:
-            atr_value = float(current_price * 0.02)
+            return rejected("ATR could not be validated from OHLC history")
 
-        account_size = max(float(account_size), 0)
-        risk_percent = min(max(float(risk_percent), 0.1), 5.0)
-        risk_budget = account_size * risk_percent / 100
+        account_size = float(account_size) if pd.notna(account_size) else 0.0
+        risk_percent = float(risk_percent) if pd.notna(risk_percent) else 1.0
+        account_size = max(account_size, 0.0)
+        risk_percent = min(max(risk_percent, 0.1), 5.0)
+        buying_power = account_size if buying_power is None else float(buying_power)
+        if not pd.notna(buying_power):
+            return rejected("Buying power is unavailable")
+        buying_power = max(float(buying_power), 0.0)
+        min_reward_risk = max(float(min_reward_risk), 1.0)
+        max_entry_atr = max(float(max_entry_atr), 0.25)
 
-        if direction == "bullish":
-            entry = round(max(float(current_price), recent_high - (0.25 * atr_value)), 2)
-            structural_stop = recent_low
-            stop = round(max(structural_stop, entry - (1.5 * atr_value)), 2)
-            stop = min(stop, entry - (0.5 * atr_value))
-            target = round(max(recent_high + (1.5 * atr_value),
-                               entry + (2.0 * atr_value)), 2)
-            if target - entry < 1.5 * atr_value:
-                target = round(entry + (1.5 * atr_value), 2)
-            invalidation = (f"Invalidate below ${stop:.2f} or the 20-bar swing low "
-                            f"${recent_low:.2f}; treat a close back below the breakout level "
-                            f"as failed confirmation.")
-            direction_label = "long"
-        elif direction == "bearish":
-            entry = round(min(float(current_price), recent_low + (0.25 * atr_value)), 2)
-            structural_stop = recent_high
-            stop = round(min(structural_stop, entry + (1.5 * atr_value)), 2)
-            stop = max(stop, entry + (0.5 * atr_value))
-            target = round(min(recent_low - (1.5 * atr_value),
-                               entry - (2.0 * atr_value)), 2)
-            if entry - target < 1.5 * atr_value:
-                target = round(entry - (1.5 * atr_value), 2)
-            invalidation = (f"Invalidate above ${stop:.2f} or the 20-bar swing high "
-                            f"${recent_high:.2f}; treat a close back above the breakdown level "
-                            f"as failed confirmation.")
-            direction_label = "short"
-        else:
-            return {"entry": None, "exit": None, "stop_loss": None,
-                    "upside_potential": None, "downside_potential": None,
-                    "risk_per_share": None, "reward_per_share": None,
-                    "reward_to_risk": None, "position_size": None,
-                    "position_shares": 0, "position_value": None,
-                    "expected_holding_period": None, "invalidation": None,
-                    "atr": round(atr_value, 2), "direction": "none"}
+        ema20 = close.ewm(span=20, adjust=False).mean().iloc[-1]
+        sma50 = close.rolling(50).mean().iloc[-1] if len(close) >= 50 else ema20
+
+        direction_label = "long" if direction in ("bullish", "long") else (
+            "short" if direction in ("bearish", "short") else "none"
+        )
+        if direction_label == "none":
+            return {
+                "entry": None, "exit": None, "stop_loss": None,
+                "upside_potential": None, "downside_potential": None,
+                "risk_per_share": None, "reward_per_share": None,
+                "reward_to_risk": None, "position_size": None,
+                "position_shares": 0, "position_value": None,
+                "expected_holding_period": None, "invalidation": None,
+                "atr": round(atr_value, 2), "direction": "none",
+                "status": "WAIT", "reason": "No directional setup was selected",
+            }
+
+        setup_label = (setup_type or "").lower()
+        entry = round(current, 2)
 
         if direction_label == "long":
-            risk_per_share = max(entry - stop, 0)
-            reward_per_share = max(target - entry, 0)
+            if "pullback" in setup_label:
+                pullback_entry = float(ema20)
+                if abs(pullback_entry - current) <= max_entry_atr * atr_value:
+                    entry = round(pullback_entry, 2)
+                else:
+                    entry = round(current, 2)
+            supports = []
+            for level in (recent_low, float(ema20), float(sma50)):
+                if pd.notna(level) and level > 0:
+                    supports.append(float(level))
+            supports = sorted(set(supports), reverse=True)
+            usable_support = None
+            for support in supports:
+                distance = entry - support
+                if 0.25 * atr_value <= distance <= 2.5 * atr_value:
+                    usable_support = support
+                    break
+            if usable_support is None:
+                return rejected("No meaningful support level within ATR-adjusted risk limits")
+            stop = round(usable_support - (0.10 * atr_value), 2)
+            if not stop < entry:
+                return rejected("Calculated long stop is not below entry")
+
+            resistances = sorted(set([
+                recent_high,
+                float(recent["High"].max()),
+            ] + [float(value) for value in recent["High"].tail(10).to_list()
+                 if pd.notna(value)]), reverse=False)
+            target = None
+            risk_per_share = entry - stop
+            for resistance in resistances:
+                candidate = round(resistance + (0.10 * atr_value), 2)
+                reward = candidate - entry
+                if reward > 0 and risk_per_share > 0:
+                    rr = reward / risk_per_share
+                    if rr >= min_reward_risk:
+                        target = candidate
+                        break
+            if target is None:
+                return rejected(
+                    f"No realistic resistance target provides at least {min_reward_risk:.1f}:1 reward-to-risk"
+                )
+            reward_per_share = target - entry
+            reward_to_risk = reward_per_share / risk_per_share
             upside = ((target - entry) / entry * 100) if entry > 0 else 0
             downside = ((stop - entry) / entry * 100) if entry > 0 else 0
+            invalidation = (f"Invalidate below ${stop:.2f} or the 20-bar swing low "
+                            f"${recent_low:.2f}; no trade if the structure breaks.")
         else:
-            risk_per_share = max(stop - entry, 0)
-            reward_per_share = max(entry - target, 0)
+            if "pullback" in setup_label or "failed rally" in setup_label:
+                pullback_entry = float(ema20)
+                if abs(pullback_entry - current) <= max_entry_atr * atr_value:
+                    entry = round(pullback_entry, 2)
+                else:
+                    entry = round(current, 2)
+
+            resistances = sorted(set([
+                recent_high,
+                float(sma50) if pd.notna(sma50) else recent_high,
+                float(ema20),
+            ]), reverse=False)
+            usable_resistance = None
+            for resistance in resistances:
+                distance = resistance - entry
+                if 0.25 * atr_value <= distance <= 2.5 * atr_value:
+                    usable_resistance = resistance
+                    break
+            if usable_resistance is None:
+                usable_resistance = recent_high
+            stop = round(usable_resistance + (0.10 * atr_value), 2)
+            if not entry < stop:
+                return rejected("Calculated short stop is not above entry")
+
+            supports = sorted(set([
+                recent_low,
+                float(ema20) if pd.notna(ema20) else recent_low,
+                float(sma50) if pd.notna(sma50) else recent_low,
+            ] + [float(value) for value in recent["Low"].tail(10).to_list()
+                 if pd.notna(value)]), reverse=True)
+            target = None
+            risk_per_share = stop - entry
+            for support in supports:
+                candidate = round(support - (0.10 * atr_value), 2)
+                reward = entry - candidate
+                if reward > 0 and risk_per_share > 0:
+                    rr = reward / risk_per_share
+                    if rr >= min_reward_risk:
+                        target = candidate
+                        break
+            if target is None:
+                return rejected(
+                    f"No realistic support target provides at least {min_reward_risk:.1f}:1 reward-to-risk"
+                )
+            reward_per_share = entry - target
+            reward_to_risk = reward_per_share / risk_per_share
             upside = ((entry - target) / entry * 100) if entry > 0 else 0
             downside = ((stop - entry) / entry * 100) if entry > 0 else 0
+            invalidation = (f"Invalidate above ${stop:.2f} or the 20-bar swing high "
+                            f"${recent_high:.2f}; no trade if the structure breaks.")
 
-        reward_to_risk = (reward_per_share / risk_per_share
-                          if risk_per_share > 0 else None)
-        position_shares = (int(risk_budget / risk_per_share)
-                           if risk_per_share > 0 else 0)
+        if abs(entry - current) > max_entry_atr * atr_value:
+            return rejected(
+                f"Entry ${entry:.2f} is more than {max_entry_atr:.2f} ATR from validated price ${current:.2f}"
+            )
+        if not 0.25 * atr_value <= risk_per_share <= 2.5 * atr_value:
+            return rejected("Calculated stop risk is outside ATR-adjusted limits")
+        if reward_to_risk < min_reward_risk:
+            return rejected(
+                f"Reward-to-risk {reward_to_risk:.2f}:1 is below the configured minimum "
+                f"{min_reward_risk:.1f}:1"
+            )
+
+        risk_budget = account_size * risk_percent / 100
+        affordable_shares = int(max(min(account_size, buying_power), 0.0) // max(entry, 0.01))
+        risk_shares = int(risk_budget // max(risk_per_share, 0.01))
+        position_shares = max(0, min(affordable_shares, risk_shares))
         position_value = position_shares * entry
+        if position_shares == 0:
+            return rejected("Available capital or buying power is insufficient for whole shares")
         position_size = (f"{position_shares:,} shares at ${entry:.2f} "
-                         f"(~${position_value:,.2f}; {risk_percent:.1f}% "
-                         f"of ${account_size:,.2f} risk budget)")
+                         f"(~${position_value:,.2f}; {risk_percent:.1f}% risk budget)")
 
-        if earnings_days is not None and 0 <= earnings_days <= 30:
-            holding = f"{min(earnings_days, 30)} trading days or less (earnings within setup)"
-        elif direction_label == "long" and rsi >= 65:
-            holding = "3-10 trading days"
+        daily_moves = close.diff().abs().dropna().tail(20)
+        if len(daily_moves) >= 10:
+            median_move = float(daily_moves.median())
+            target_distance = abs(target - entry)
+            estimated_days = max(1, int(round(target_distance / median_move))) if median_move > 0 else None
+            if estimated_days is not None:
+                estimated_days = min(estimated_days, 60)
+                if earnings_days is not None and 0 <= earnings_days <= estimated_days:
+                    expected_holding = f"At or before earnings: {earnings_days} trading day(s)"
+                else:
+                    expected_holding = f"{estimated_days} trading day(s), historical median move estimate"
+            else:
+                expected_holding = None
         else:
-            holding = "5-15 trading days"
+            expected_holding = None
 
         return {
             "entry": round(entry, 2),
@@ -777,14 +1091,16 @@ class CaptionComposer:
             "downside_potential": round(downside, 2),
             "risk_per_share": round(risk_per_share, 2),
             "reward_per_share": round(reward_per_share, 2),
-            "reward_to_risk": round(reward_to_risk, 2) if reward_to_risk is not None else None,
+            "reward_to_risk": round(reward_to_risk, 2),
             "position_size": position_size,
             "position_shares": position_shares,
             "position_value": round(position_value, 2),
-            "expected_holding_period": holding,
+            "expected_holding_period": expected_holding,
             "invalidation": invalidation,
             "atr": round(atr_value, 2),
             "direction": direction_label,
+            "status": "READY",
+            "reason": "Realistic technical plan validated",
         }
 
     @staticmethod
@@ -1342,6 +1658,18 @@ class CaptionComposer:
         else:
             outlook = "No confirmed RSI recovery and previous-bar price break on a completed daily bar."
             action = "Wait for confirmation"
+
+        unified = CaptionComposer.resolve_unified_decision(stock_data)
+        overall_sentiment = unified["status"]
+        action = unified["status"]
+        if unified["status"] in ("🟢 LONG READY", "🔵 SHORT READY"):
+            outlook = "Technical confirmation and mandatory risk safeguards are satisfied."
+        elif unified["status"] == "🟠 WAIT":
+            outlook = "A directional setup is developing, but completed confirmation is pending."
+        elif unified["status"] == "🔴 AVOID":
+            outlook = "Credible setup or risk validation is insufficient; no execution-ready plan."
+        elif unified["status"] == "⚪ UNAVAILABLE":
+            outlook = "Data quality or freshness does not support a decision."
         
         # Earnings catalyst warning
         earnings_warning = ""
@@ -1571,11 +1899,17 @@ class CaptionComposer:
         posture = unified_decision["posture"]
 
         if confirmation == "bullish":
-            required_confirmation = ("Fresh completed-bar close above the previous high "
-                                     "after RSI recovery above 30")
+            setup = (stock_data.get("confirmation_status") or {}).get("setup") or {}
+            required_confirmation = setup.get(
+                "confirmation",
+                "Fresh completed-bar directional confirmation with a valid stop and 2:1 reward-to-risk"
+            )
         elif confirmation == "bearish":
-            required_confirmation = ("Fresh completed-bar close below the previous low "
-                                     "after RSI falls below 70")
+            setup = (stock_data.get("confirmation_status") or {}).get("setup") or {}
+            required_confirmation = setup.get(
+                "confirmation",
+                "Fresh completed-bar directional confirmation with a valid stop and 2:1 reward-to-risk"
+            )
         else:
             required_confirmation = ("One completed daily bar with RSI recovery from below 30 "
                                      "and a close above the prior high for bullish setup; "
@@ -1843,7 +2177,10 @@ def generate_caption_echo(ticker: str, rsi: float = None, forecast_tone: str = N
 
 def generate_from_ticker(ticker: str, account_size: float = 100000.0,
                          risk_percent: float = 1.0,
-                         scoring_weights: Optional[Dict] = None) -> Dict[str, str]:
+                         scoring_weights: Optional[Dict] = None,
+                         buying_power: Optional[float] = None,
+                         min_reward_risk: float = 2.0,
+                         max_entry_atr: float = 1.25) -> Dict[str, str]:
     """
     Generate a complete caption echo from just a ticker symbol.
     Automatically fetches RSI and generates forecast tone.
@@ -1858,7 +2195,8 @@ def generate_from_ticker(ticker: str, account_size: float = 100000.0,
     # Fetch comprehensive stock data
     stock_data = CaptionComposer.fetch_stock_data(
         ticker, account_size=account_size, risk_percent=risk_percent,
-        scoring_weights=scoring_weights
+        scoring_weights=scoring_weights, buying_power=buying_power,
+        min_reward_risk=min_reward_risk, max_entry_atr=max_entry_atr
     )
     
     if stock_data is None:
@@ -1952,6 +2290,8 @@ def generate_from_ticker(ticker: str, account_size: float = 100000.0,
         "levels_reason": stock_data.get("levels_reason"),
         "confirmation_status": stock_data.get("confirmation_status"),
         "preliminary_plans": stock_data.get("preliminary_plans"),
+        "execution_status": stock_data.get("execution_status"),
+        "execution_reason": stock_data.get("execution_reason"),
         
         # Market outlook
         "sentiment": outlook_data.get("overall_sentiment"),

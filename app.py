@@ -49,6 +49,18 @@ def get_caption(ticker):
                 'error': 'Invalid sizing parameters',
                 'message': 'account_size and risk_percent must be positive numbers'
             }), 400
+        try:
+            buying_power = request.args.get('buying_power')
+            buying_power = float(buying_power) if buying_power is not None else account_size
+            min_reward_risk = float(request.args.get('min_reward_risk', 2))
+            max_entry_atr = float(request.args.get('max_entry_atr', 1.25))
+            if buying_power < 0 or min_reward_risk < 1 or max_entry_atr <= 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            return jsonify({
+                'error': 'Invalid planning parameters',
+                'message': 'buying_power, min_reward_risk, and max_entry_atr are invalid'
+            }), 400
         scoring_weights = None
         weights_param = request.args.get('weights')
         if weights_param:
@@ -67,7 +79,10 @@ def get_caption(ticker):
             ticker.upper(),
             account_size=account_size,
             risk_percent=risk_percent,
-            scoring_weights=scoring_weights
+            scoring_weights=scoring_weights,
+            buying_power=buying_power,
+            min_reward_risk=min_reward_risk,
+            max_entry_atr=max_entry_atr
         )
         
         # Debug log to see what we're sending

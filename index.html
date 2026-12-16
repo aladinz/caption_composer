@@ -34,6 +34,16 @@
                     <input type="number" id="riskPercent" value="1" min="0.1" max="5" step="0.1">
                     <span>%</span>
                 </label>
+                <label>Buying power
+                    <input type="number" id="buyingPower" value="100000" min="0" step="1000">
+                </label>
+                <label>Minimum R/R
+                    <input type="number" id="minRewardRisk" value="2" min="1" max="10" step="0.1">
+                </label>
+                <label>Entry limit
+                    <input type="number" id="maxEntryAtr" value="1.25" min="0.25" max="5" step="0.25">
+                    <span>ATR</span>
+                </label>
             </div>
             <p class="hint">Enter a stock ticker to receive comprehensive trading intelligence</p>
         </div>
@@ -114,76 +124,43 @@
 
             <!-- Strategic Levels Card -->
             <div class="card">
-                <h2 class="card-title">🎲 Illustrative Swing Levels</h2>
-                <p class="data-provenance">Hypothetical levels, not orders. Available only after fresh bullish or bearish confirmation; not analyst targets.</p>
+                <h2 class="card-title">🎲 Swing Trade Plans</h2>
+                <p class="data-provenance">Independent Long and Short plans. Levels remain planning aids until confirmation and risk validation pass.</p>
                 <div class="levels-status" id="levelsStatus">
                     <strong id="levelsStatusLabel">Checking confirmation</strong>
                     <span id="levelsStatusReason">Strategic levels are pending setup validation.</span>
                 </div>
                 <p class="confirmation-detail" id="confirmationDetail">Waiting for completed-bar confirmation.</p>
-                <div class="preliminary-plans" id="preliminaryPlans">
-                    <div class="preliminary-heading">
-                        <strong>Preliminary Planning</strong>
-                        <span>Illustrative only — not execution-ready</span>
-                    </div>
-                    <div class="preliminary-grid">
-                        <section class="preliminary-plan preliminary-long">
-                            <h3>Long Planning</h3>
-                            <p id="preliminaryLong">Calculating...</p>
-                        </section>
-                        <section class="preliminary-plan preliminary-short">
-                            <h3>Short Planning</h3>
-                            <p id="preliminaryShort">Calculating...</p>
-                        </section>
-                    </div>
+                <div class="swing-plan-grid">
+                    <section class="trade-plan-card trade-plan-long">
+                        <h3>🟢 Long Trade Plan</h3>
+                        <div class="plan-status" id="longPlanStatus">Calculating</div>
+                        <dl class="plan-metrics">
+                            <div><dt>Entry</dt><dd id="longEntry">Pending</dd></div>
+                            <div><dt>Target</dt><dd id="longTarget">Pending</dd></div>
+                            <div><dt>Stop</dt><dd id="longStop">Pending</dd></div>
+                            <div><dt>Reward / Risk</dt><dd id="longRR">Pending</dd></div>
+                            <div><dt>Position</dt><dd id="longPosition">Pending</dd></div>
+                            <div><dt>Holding Period</dt><dd id="longHolding">Pending</dd></div>
+                        </dl>
+                        <p id="longConfirmation" class="plan-confirmation">Confirmation requirement pending.</p>
+                        <p id="longRejection" class="plan-rejection"></p>
+                    </section>
+                    <section class="trade-plan-card trade-plan-short">
+                        <h3>🔵 Short Trade Plan</h3>
+                        <div class="plan-status" id="shortPlanStatus">Calculating</div>
+                        <dl class="plan-metrics">
+                            <div><dt>Entry</dt><dd id="shortEntry">Pending</dd></div>
+                            <div><dt>Target</dt><dd id="shortTarget">Pending</dd></div>
+                            <div><dt>Stop</dt><dd id="shortStop">Pending</dd></div>
+                            <div><dt>Reward / Risk</dt><dd id="shortRR">Pending</dd></div>
+                            <div><dt>Position</dt><dd id="shortPosition">Pending</dd></div>
+                            <div><dt>Holding Period</dt><dd id="shortHolding">Pending</dd></div>
+                        </dl>
+                        <p id="shortConfirmation" class="plan-confirmation">Confirmation requirement pending.</p>
+                        <p id="shortRejection" class="plan-rejection"></p>
+                    </section>
                 </div>
-                <div class="info-grid">
-                    <div class="info-item">
-                        <span class="label">Entry Point</span>
-                        <span class="value entry" id="entry">-</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="label">Short-Term Swing Exit</span>
-                        <span class="value exit" id="exit">-</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="label">Stop Loss</span>
-                        <span class="value stop" id="stop">-</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="label">Upside Potential</span>
-                        <span class="value upside" id="upside">-</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="label">Downside Percentage</span>
-                        <span class="value stop" id="downside">-</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="label">Risk per Share</span>
-                        <span class="value stop" id="riskPerShare">-</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="label">Potential Reward</span>
-                        <span class="value exit" id="rewardPerShare">-</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="label">Reward-to-Risk</span>
-                        <span class="value" id="rewardRisk">-</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="label">ATR</span>
-                        <span class="value" id="atr">-</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="label">Position Sizing</span>
-                        <span class="value" id="positionSize">-</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="label">Expected Holding Period</span>
-                        <span class="value" id="holdingPeriod">-</span>
-                    </div>
-                </div>
-                <p class="data-provenance" id="tradeInvalidation">Trade invalidation condition: unavailable.</p>
             </div>
 
             <!-- Trade Readiness Card -->

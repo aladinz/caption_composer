@@ -229,6 +229,19 @@ target or swing levels.
 
 ## 🎲 Strategic Trade Planning
 
+### Swing-Level Root-Cause Corrections
+
+The swing-level engine now validates OHLC history and ATR before generating a plan.
+Entries use the latest validated close and nearby EMA/support/resistance structure,
+not a fixed percentage from RSI. Stops use structural support/resistance adjusted
+by ATR. Targets use the nearest credible technical level; if no target achieves the
+configured minimum reward-to-risk (2:1 by default), the plan is rejected as WAIT or
+AVOID instead of forcing an attractive ratio.
+
+Position sizing is limited by account value, buying power, risk percentage, and
+whole-share rounding. Holding periods require sufficient historical daily movement;
+unsupported estimates remain unavailable.
+
 Preliminary planning is available before technical confirmation. It calculates
 illustrative Long and Short entry, target, stop, reward-to-risk, position sizing,
 and holding-period estimates from structure and ATR. Preliminary plans are not

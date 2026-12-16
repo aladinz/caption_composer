@@ -5,6 +5,9 @@ const tickerInput = document.getElementById('tickerInput');
 const analyzeBtn = document.getElementById('analyzeBtn');
 const accountSizeInput = document.getElementById('accountSize');
 const riskPercentInput = document.getElementById('riskPercent');
+const buyingPowerInput = document.getElementById('buyingPower');
+const minRewardRiskInput = document.getElementById('minRewardRisk');
+const maxEntryAtrInput = document.getElementById('maxEntryAtr');
 const loading = document.getElementById('loading');
 const error = document.getElementById('error');
 const errorMessage = document.getElementById('errorMessage');
@@ -42,8 +45,12 @@ async function analyzeTicker() {
         // Fetch data from API
         const accountSize = encodeURIComponent(accountSizeInput.value || '100000');
         const riskPercent = encodeURIComponent(riskPercentInput.value || '1');
+        const buyingPower = encodeURIComponent(buyingPowerInput.value || accountSizeInput.value || '100000');
+        const minRewardRisk = encodeURIComponent(minRewardRiskInput.value || '2');
+        const maxEntryAtr = encodeURIComponent(maxEntryAtrInput.value || '1.25');
         const response = await fetch(
-            `/api/caption/${ticker}?account_size=${accountSize}&risk_percent=${riskPercent}`
+            `/api/caption/${ticker}?account_size=${accountSize}&risk_percent=${riskPercent}` +
+            `&buying_power=${buyingPower}&min_reward_risk=${minRewardRisk}&max_entry_atr=${maxEntryAtr}`
         );
         const data = await response.json();
         
@@ -94,25 +101,7 @@ function displayResults(data) {
         ? `${data.days_to_earnings} days` 
         : 'N/A';
     
-    // Strategic Levels
-    document.getElementById('entry').textContent = formatLevel(data.entry_point, 'price');
-    document.getElementById('exit').textContent = formatLevel(data.exit_point, 'price');
-    document.getElementById('stop').textContent = formatLevel(data.stop_loss, 'price');
-    document.getElementById('upside').textContent = formatLevel(data.upside_potential, 'percent');
-    document.getElementById('downside').textContent = formatLevel(data.downside_potential, 'percent');
-    document.getElementById('riskPerShare').textContent = formatLevel(data.risk_per_share, 'price');
-    document.getElementById('rewardPerShare').textContent = formatLevel(data.reward_per_share, 'price');
-    document.getElementById('rewardRisk').textContent =
-        data.reward_to_risk === null || data.reward_to_risk === undefined
-        ? 'Pending'
-        : `${parseFloat(data.reward_to_risk).toFixed(2)}:1`;
-    document.getElementById('atr').textContent = formatLevel(data.atr, 'price');
-    document.getElementById('positionSize').textContent =
-        data.position_size || 'Pending confirmation';
-    document.getElementById('holdingPeriod').textContent =
-        data.expected_holding_period || 'Pending confirmation';
-    document.getElementById('tradeInvalidation').textContent =
-        `Trade invalidation: ${data.invalidation || 'Pending confirmation; no stop or invalidation is active yet.'}`;
+    // Swing trade plans
     const unifiedForLevels = data.unified_decision?.status || '⚪ UNAVAILABLE';
     document.getElementById('levelsStatusLabel').textContent = unifiedForLevels;
     applyUnifiedStatus(document.getElementById('levelsStatusLabel'), unifiedForLevels);
@@ -129,22 +118,39 @@ function displayResults(data) {
         confirmationDetail.textContent = 'Waiting for completed-bar confirmation.';
     }
     const preliminaryPlans = data.preliminary_plans || {};
-    const renderPreliminaryPlan = (plan) => {
-        if (!plan || plan.entry === null || plan.entry === undefined) {
-            return 'Pending preliminary calculation';
+    const fillTradePlan = (side, plan) => {
+        const prefix = side === 'long' ? 'long' : 'short';
+        const planStatus = document.getElementById(`${prefix}PlanStatus`);
+        const hasLevels = plan && plan.entry && plan.exit && plan.stop_loss;
+        if (hasLevels) {
+            planStatus.textContent = 'PRELIMINARY';
+            planStatus.className = 'plan-status plan-status-watch';
+        } else {
+            planStatus.textContent = 'NOT CREDIBLE';
+            planStatus.className = 'plan-status plan-status-reject';
         }
-        const rr = plan.reward_to_risk === null || plan.reward_to_risk === undefined
-            ? 'N/A'
-            : `${parseFloat(plan.reward_to_risk).toFixed(2)}:1`;
-        return `Entry ${formatPrice(plan.entry)} | Target ${formatPrice(plan.exit)} | ` +
-            `Stop ${formatPrice(plan.stop_loss)} | R/R ${rr} | ` +
-            `${plan.position_shares || 0} shares | ` +
-            `${plan.expected_holding_period || 'Holding period unavailable'}`;
+        document.getElementById(`${prefix}Entry`).textContent = hasLevels ? formatPrice(plan.entry) : 'Unavailable';
+        document.getElementById(`${prefix}Target`).textContent = hasLevels ? formatPrice(plan.exit) : 'Unavailable';
+        document.getElementById(`${prefix}Stop`).textContent = hasLevels ? formatPrice(plan.stop_loss) : 'Unavailable';
+        document.getElementById(`${prefix}RR`).textContent =
+            hasLevels && plan.reward_to_risk != null ? `${plan.reward_to_risk.toFixed(2)}:1` : 'Unavailable';
+        document.getElementById(`${prefix}Position`).textContent =
+            hasLevels ? `${plan.position_shares || 0} shares (${formatPrice(plan.position_value)})` : 'Unavailable';
+        document.getElementById(`${prefix}Holding`).textContent =
+            hasLevels ? (plan.expected_holding_period || 'Unavailable') : 'Unavailable';
+        const candidates = side === 'long'
+            ? (confirmationStatus.long_candidates || [])
+            : (confirmationStatus.short_candidates || []);
+        const strongest = candidates[0];
+        document.getElementById(`${prefix}Confirmation`).textContent =
+            strongest ? strongest.confirmation : `No credible ${side} setup or confirmation requirement identified.`;
+        document.getElementById(`${prefix}Rejection`).textContent =
+            plan && plan.reason && plan.reason !== 'Realistic technical plan validated'
+                ? `Rejected: ${plan.reason}`
+                : '';
     };
-    document.getElementById('preliminaryLong').textContent =
-        `${renderPreliminaryPlan(preliminaryPlans.long)} — preliminary planning only`;
-    document.getElementById('preliminaryShort').textContent =
-        `${renderPreliminaryPlan(preliminaryPlans.short)} — preliminary planning only`;
+    fillTradePlan('long', preliminaryPlans.long);
+    fillTradePlan('short', preliminaryPlans.short);
     const levelsStatus = document.getElementById('levelsStatus');
     levelsStatus.classList.remove('status-active', 'status-pending', 'status-avoided');
     if (data.technical_confirmation === 'bullish' || data.technical_confirmation === 'bearish') {
@@ -154,14 +160,6 @@ function displayResults(data) {
     } else {
         levelsStatus.classList.add('status-pending');
     }
-    [
-        'entry', 'exit', 'stop', 'upside', 'downside',
-        'riskPerShare', 'rewardPerShare', 'rewardRisk', 'atr'
-    ].forEach(id => {
-        const element = document.getElementById(id);
-        element.classList.toggle('pending', element.textContent === 'Pending' || element.textContent === '—' || element.textContent === 'N/A');
-    });
-
     const readiness = data.trade_readiness || {};
     const unified = data.unified_decision || {};
     const unifiedStatus = unified.status || '⚪ UNAVAILABLE';

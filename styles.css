@@ -546,6 +546,82 @@ body {
     color: #ff9e9e;
 }
 
+.swing-plan-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.trade-plan-card {
+    padding: 16px;
+    border: 1px solid rgba(134, 166, 255, 0.16);
+    border-radius: 12px;
+    background: rgba(255,255,255,0.025);
+}
+
+.trade-plan-card h3 {
+    margin: 0 0 10px;
+}
+
+.trade-plan-long h3 { color: #62d9a7; }
+.trade-plan-short h3 { color: #73a9ff; }
+
+.plan-status {
+    width: fit-content;
+    margin-bottom: 12px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 750;
+    letter-spacing: 0.04em;
+}
+
+.plan-status-watch {
+    color: #f4cf7a;
+    background: rgba(245, 158, 11, 0.12);
+}
+
+.plan-status-reject {
+    color: #ff9e9e;
+    background: rgba(239, 68, 68, 0.10);
+}
+
+.plan-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+}
+
+.plan-metrics div {
+    padding: 8px;
+    border-radius: 8px;
+    background: rgba(255,255,255,0.025);
+}
+
+.plan-metrics dt {
+    color: var(--text-secondary);
+    font-size: 0.72rem;
+}
+
+.plan-metrics dd {
+    margin: 2px 0 0;
+    color: var(--text-primary);
+    font-weight: 700;
+}
+
+.plan-confirmation,
+.plan-rejection {
+    margin-top: 10px;
+    color: #b8c5dc;
+    font-size: 0.78rem;
+    line-height: 1.5;
+}
+
+.plan-rejection {
+    color: #ff9e9e;
+}
+
 .levels-status span {
     color: var(--text-secondary);
     font-size: 0.92rem;
@@ -666,7 +742,9 @@ body {
     .readiness-breakdown,
     .decision-header,
     .decision-grid,
-    .preliminary-grid {
+    .preliminary-grid,
+    .swing-plan-grid,
+    .plan-metrics {
         grid-template-columns: 1fr;
     }
 }

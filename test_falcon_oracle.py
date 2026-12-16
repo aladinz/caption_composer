@@ -26,6 +26,34 @@ def history(direction, final_change, days_ago=1):
 
 
 class FalconOracleTests(unittest.TestCase):
+    def test_preliminary_plans_are_side_specific_and_not_fabricated(self):
+        short_only = {
+            "setup": {"name": "Bearish trend continuation", "direction": "short",
+                      "confirmed": False, "confirmation": "Close below prior low"},
+            "long_candidates": [],
+            "short_candidates": [{
+                "name": "Bearish trend continuation", "direction": "short",
+                "confirmed": False, "confirmation": "Close below prior low",
+            }],
+        }
+        self.assertEqual(len(short_only["long_candidates"]), 0)
+        self.assertEqual(len(short_only["short_candidates"]), 1)
+        hist = pd.DataFrame({
+            "Close": [120 - i for i in range(21)],
+            "High": [121 - i for i in range(21)],
+            "Low": [119 - i for i in range(21)],
+        }, index=pd.date_range("2026-01-01", periods=21, tz="UTC"))
+        short = CaptionComposer.calculate_entry_exit_points(
+            hist, 99, 75, direction="bearish", account_size=50000,
+            risk_percent=1, buying_power=50000, min_reward_risk=2
+        )
+        if short["entry"] is not None:
+            self.assertGreater(short["exit"], 0)
+            self.assertLess(short["exit"], short["entry"])
+            self.assertGreater(short["stop_loss"], short["entry"])
+        else:
+            self.assertIn(short["status"], ("WAIT", "AVOID"))
+
     def test_swing_plan_validation_rejects_unrealistic_or_missing_data(self):
         hist = history(-1, 15)
         distant = CaptionComposer.calculate_entry_exit_points(

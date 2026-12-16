@@ -233,24 +233,40 @@ class CaptionComposer:
                 min_reward_risk=min_reward_risk,
                 max_entry_atr=max_entry_atr
             )
-            preliminary_long = CaptionComposer.calculate_entry_exit_points(
-                hist, current_price, rsi, direction="bullish",
-                account_size=account_size, risk_percent=risk_percent,
-                earnings_days=days_to_earnings,
-                buying_power=buying_power,
-                min_reward_risk=min_reward_risk,
-                max_entry_atr=max_entry_atr,
-                setup_type="bullish"
-            )
-            preliminary_short = CaptionComposer.calculate_entry_exit_points(
-                hist, current_price, rsi, direction="bearish",
-                account_size=account_size, risk_percent=risk_percent,
-                earnings_days=days_to_earnings,
-                buying_power=buying_power,
-                min_reward_risk=min_reward_risk,
-                max_entry_atr=max_entry_atr,
-                setup_type="bearish"
-            )
+            long_candidates = confirmation_status.get("long_candidates", [])
+            short_candidates = confirmation_status.get("short_candidates", [])
+            if long_candidates:
+                preliminary_long = CaptionComposer.calculate_entry_exit_points(
+                    hist, current_price, rsi, direction="bullish",
+                    account_size=account_size, risk_percent=risk_percent,
+                    earnings_days=days_to_earnings,
+                    buying_power=buying_power,
+                    min_reward_risk=min_reward_risk,
+                    max_entry_atr=max_entry_atr,
+                    setup_type=long_candidates[0].get("name", "bullish")
+                )
+            else:
+                preliminary_long = {"entry": None, "exit": None, "stop_loss": None,
+                                    "reward_to_risk": None, "position_shares": 0,
+                                    "position_value": None, "expected_holding_period": None,
+                                    "status": "NOT_CREDIBLE",
+                                    "reason": "No credible long setup or confirmation requirement identified"}
+            if short_candidates:
+                preliminary_short = CaptionComposer.calculate_entry_exit_points(
+                    hist, current_price, rsi, direction="bearish",
+                    account_size=account_size, risk_percent=risk_percent,
+                    earnings_days=days_to_earnings,
+                    buying_power=buying_power,
+                    min_reward_risk=min_reward_risk,
+                    max_entry_atr=max_entry_atr,
+                    setup_type=short_candidates[0].get("name", "bearish")
+                )
+            else:
+                preliminary_short = {"entry": None, "exit": None, "stop_loss": None,
+                                     "reward_to_risk": None, "position_shares": 0,
+                                     "position_value": None, "expected_holding_period": None,
+                                     "status": "NOT_CREDIBLE",
+                                     "reason": "No credible short setup or confirmation requirement identified"}
             preliminary_plans = {
                 "status": "PRELIMINARY",
                 "not_execution_ready": True,

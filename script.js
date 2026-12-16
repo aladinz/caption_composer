@@ -121,9 +121,24 @@ function displayResults(data) {
     const fillTradePlan = (side, plan) => {
         const prefix = side === 'long' ? 'long' : 'short';
         const planStatus = document.getElementById(`${prefix}PlanStatus`);
-        const hasLevels = plan && plan.entry && plan.exit && plan.stop_loss;
-        if (hasLevels) {
-            planStatus.textContent = 'PRELIMINARY';
+        const candidates = side === 'long'
+            ? (confirmationStatus.long_candidates || [])
+            : (confirmationStatus.short_candidates || []);
+        const strongest = candidates[0];
+        const hasLevels = strongest && plan && plan.entry && plan.exit && plan.stop_loss;
+        if (!strongest) {
+            planStatus.textContent = 'NOT CREDIBLE';
+            planStatus.className = 'plan-status plan-status-reject';
+        } else if (!strongest.confirmed) {
+            if (hasLevels) {
+                planStatus.textContent = 'WAIT — PRELIMINARY';
+                planStatus.className = 'plan-status plan-status-watch';
+            } else {
+                planStatus.textContent = 'NOT CREDIBLE';
+                planStatus.className = 'plan-status plan-status-reject';
+            }
+        } else if (hasLevels) {
+            planStatus.textContent = 'EXECUTION CANDIDATE';
             planStatus.className = 'plan-status plan-status-watch';
         } else {
             planStatus.textContent = 'NOT CREDIBLE';
@@ -138,10 +153,6 @@ function displayResults(data) {
             hasLevels ? `${plan.position_shares || 0} shares (${formatPrice(plan.position_value)})` : 'Unavailable';
         document.getElementById(`${prefix}Holding`).textContent =
             hasLevels ? (plan.expected_holding_period || 'Unavailable') : 'Unavailable';
-        const candidates = side === 'long'
-            ? (confirmationStatus.long_candidates || [])
-            : (confirmationStatus.short_candidates || []);
-        const strongest = candidates[0];
         document.getElementById(`${prefix}Confirmation`).textContent =
             strongest ? strongest.confirmation : `No credible ${side} setup or confirmation requirement identified.`;
         document.getElementById(`${prefix}Rejection`).textContent =

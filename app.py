@@ -14,6 +14,16 @@ CORS(app)  # Enable CORS for all routes
 # Configure Flask
 app.config['JSON_SORT_KEYS'] = False
 
+@app.after_request
+def prevent_static_cache(response):
+    """Ensure the browser receives updated UI assets after deploys."""
+    if response.mimetype in ('text/html', 'text/css', 'text/javascript',
+                             'application/javascript'):
+        response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        response.headers['Pragma'] = 'no-cache'
+        response.headers['Expires'] = '0'
+    return response
+
 @app.route('/')
 def index():
     """Serve the main HTML page"""

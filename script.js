@@ -130,7 +130,20 @@ function displayResults(data) {
             : [];
         const strongest = candidates[0];
         const hasLevels = strongest && plan && plan.entry && plan.exit && plan.stop_loss;
-        if (!strongest) {
+        if (setup.direction && setup.direction !== matchingDirection) {
+            planStatus.textContent = 'NOT APPLICABLE';
+            planStatus.className = 'plan-status plan-status-reject';
+        } else if (plan && plan.status === 'AVOID') {
+            planStatus.textContent = 'AVOID';
+            planStatus.className = 'plan-status plan-status-reject';
+        } else if (plan && plan.status === 'WAIT') {
+            if (strongest?.confirmed) {
+                planStatus.textContent = 'WAIT — PRELIMINARY';
+            } else {
+                planStatus.textContent = 'WAIT — CONFIRMATION PENDING';
+            }
+            planStatus.className = 'plan-status plan-status-watch';
+        } else if (!strongest) {
             planStatus.textContent = 'NOT CREDIBLE';
             planStatus.className = 'plan-status plan-status-reject';
         } else if (!strongest.confirmed) {
@@ -157,12 +170,19 @@ function displayResults(data) {
             hasLevels ? `${plan.position_shares || 0} shares (${formatPrice(plan.position_value)})` : 'Unavailable';
         document.getElementById(`${prefix}Holding`).textContent =
             hasLevels ? (plan.expected_holding_period || 'Unavailable') : 'Unavailable';
-        document.getElementById(`${prefix}Confirmation`).textContent =
-            strongest ? strongest.confirmation : `No credible ${side} setup or confirmation requirement identified.`;
-        document.getElementById(`${prefix}Rejection`).textContent =
-            plan && plan.reason && plan.reason !== 'Realistic technical plan validated'
-                ? `Rejected: ${plan.reason}`
-                : '';
+        if (setup.direction && setup.direction !== matchingDirection) {
+            document.getElementById(`${prefix}Confirmation`).textContent =
+                `No ${side} confirmation applies to the active ${setup.direction === 'long' ? 'bullish' : 'bearish'} setup.`;
+            document.getElementById(`${prefix}Rejection`).textContent =
+                `Not applicable: ${side} plan excluded from a ${setup.direction === 'long' ? 'bullish' : 'bearish'} setup.`;
+        } else {
+            document.getElementById(`${prefix}Confirmation`).textContent =
+                strongest ? strongest.confirmation : `No credible ${side} setup or confirmation requirement identified.`;
+            document.getElementById(`${prefix}Rejection`).textContent =
+                plan && plan.reason && plan.reason !== 'Realistic technical plan validated'
+                    ? `Rejected: ${plan.reason}`
+                    : '';
+        }
     };
     fillTradePlan('long', preliminaryPlans.long);
     fillTradePlan('short', preliminaryPlans.short);

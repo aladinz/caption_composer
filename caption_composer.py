@@ -288,7 +288,7 @@ class CaptionComposer:
                 buying_power=buying_power,
                 min_reward_risk=min_reward_risk,
                 max_entry_atr=max_entry_atr,
-                setup_type=confirmation
+                setup_type=(confirmation_status.get("setup") or {}).get("name") or confirmation
             ) if confirmation in ("bullish", "bearish") and not stale else {
                 "entry": None, "exit": None, "stop_loss": None,
                 "upside_potential": None, "downside_potential": None,
@@ -1005,14 +1005,20 @@ class CaptionComposer:
                     supports.append(float(level))
             supports = sorted(set(supports), reverse=True)
             usable_support = None
+            ema_pullback_support = False
             for support in supports:
                 distance = entry - support
                 if 0.25 * atr_value <= distance <= 2.5 * atr_value:
                     usable_support = support
                     break
+            if usable_support is None and "pullback" in setup_label:
+                if abs(entry - float(ema20)) <= atr_value * 0.10:
+                    usable_support = float(ema20)
+                    ema_pullback_support = True
             if usable_support is None:
                 return rejected("No meaningful support level within ATR-adjusted risk limits")
-            stop = round(usable_support - (0.10 * atr_value), 2)
+            stop_buffer = 0.25 * atr_value if ema_pullback_support else 0.10 * atr_value
+            stop = round(usable_support - stop_buffer - (0.01 if ema_pullback_support else 0.0), 2)
             if not stop < entry:
                 return rejected("Calculated long stop is not below entry")
 

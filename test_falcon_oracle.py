@@ -26,6 +26,23 @@ def history(direction, final_change, days_ago=1):
 
 
 class FalconOracleTests(unittest.TestCase):
+    def test_bullish_pullback_can_use_ema20_as_support(self):
+        hist = pd.DataFrame({
+            "Close": [140.0] * 19 + [140.62, 141.83],
+            "High": [150.0] * 21,
+            "Low": [137.0] * 21,
+        }, index=pd.date_range("2026-01-01", periods=21, tz="UTC"))
+
+        plan = CaptionComposer.calculate_entry_exit_points(
+            hist, 141.83, 52.32, direction="bullish",
+            account_size=100000, risk_percent=1, buying_power=100000,
+            min_reward_risk=2, setup_type="bullish pullback recovery",
+        )
+
+        self.assertGreater(plan["entry"], 0)
+        self.assertLess(plan["stop_loss"], plan["entry"])
+        self.assertGreater(plan["reward_to_risk"], 0)
+
     def test_confirmed_setup_sets_readiness_and_momentum_without_levels(self):
         hist = pd.DataFrame({
             "Close": [100 + i for i in range(20)] + [121],

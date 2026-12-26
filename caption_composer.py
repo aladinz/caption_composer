@@ -1199,6 +1199,12 @@ class CaptionComposer:
         stock_data = stock_data or {}
 
         direction = trade_plan.get("direction", "none")
+        if direction == "none":
+            confirmation = stock_data.get("technical_confirmation", "none")
+            if confirmation == "bullish":
+                direction = "long"
+            elif confirmation == "bearish":
+                direction = "short"
         setup_type = "none"
         if direction != "none":
             trend = market_structure.get("trend", "")

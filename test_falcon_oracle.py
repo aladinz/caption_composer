@@ -26,6 +26,31 @@ def history(direction, final_change, days_ago=1):
 
 
 class FalconOracleTests(unittest.TestCase):
+    def test_confirmed_setup_scores_readiness_without_valid_levels(self):
+        readiness = CaptionComposer.calculate_trade_readiness(
+            market_regime={"regime": "Bullish"},
+            multi_timeframe={"alignment": "Aligned Bullish"},
+            market_structure={"trend": "Uptrend", "structure": "Higher high / breakout"},
+            momentum={"rsi_direction": "Rising", "macd": "Bullish",
+                      "reversal_confirmation": "None"},
+            volume_intelligence={"pressure": "Balanced pressure", "status": "Low"},
+            sector_strength={"status": "Outperforming SPY"},
+            earnings_risk={"risk": "Low", "news": "Positive"},
+            trade_plan={"direction": "none", "reward_to_risk": None,
+                        "invalidation": None, "stop_loss": None},
+            setup_name="Bullish trend continuation",
+            stock_data={"stale_data": False,
+                        "technical_confirmation": "bullish",
+                        "data_source": "Yahoo Finance via yfinance"},
+        )
+
+        self.assertEqual(readiness["setup_type"], "trend_continuation")
+        self.assertGreater(readiness["breakdown"]["market_regime"], 0)
+        self.assertGreater(readiness["breakdown"]["multi_timeframe"], 0)
+        self.assertGreater(readiness["breakdown"]["market_structure"], 0)
+        self.assertGreater(readiness["breakdown"]["momentum"], 0)
+        self.assertGreater(readiness["score"], 40)
+
     def test_primary_history_request_uses_one_year(self):
         bars = pd.DataFrame({
             "Close": [100 + i for i in range(220)],

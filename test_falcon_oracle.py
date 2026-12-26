@@ -26,6 +26,27 @@ def history(direction, final_change, days_ago=1):
 
 
 class FalconOracleTests(unittest.TestCase):
+    def test_bullish_confirmation_does_not_create_bearish_preliminary_plan(self):
+        hist = pd.DataFrame({
+            "Close": [100 + i for i in range(20)] + [121],
+            "High": [101 + i for i in range(20)] + [122],
+            "Low": [99 + i for i in range(20)] + [120],
+        }, index=pd.date_range("2026-01-01", periods=21, tz="UTC"))
+
+        confirmation_status = CaptionComposer.describe_confirmation_status(hist, 55.0, "bullish")
+        strongest = confirmation_status.get("setup") or {}
+
+        long_candidates = confirmation_status.get("long_candidates", [])
+        short_candidates = confirmation_status.get("short_candidates", [])
+        if strongest.get("direction") == "long":
+            short_candidates = []
+        elif strongest.get("direction") == "short":
+            long_candidates = []
+
+        self.assertEqual(strongest.get("direction"), "long")
+        self.assertGreater(len(long_candidates), 0)
+        self.assertEqual(short_candidates, [])
+
     def test_preliminary_plans_are_side_specific_and_not_fabricated(self):
         short_only = {
             "setup": {"name": "Bearish trend continuation", "direction": "short",

@@ -1449,7 +1449,7 @@ class CaptionComposer:
     @staticmethod
     def analyze_momentum(hist, rsi: Optional[float] = None) -> Dict:
         import pandas as pd
-        if hist is None or len(hist) < 27:
+        if hist is None or len(hist) < 15:
             if rsi is not None and pd.notna(rsi):
                 return {"rsi_direction": "Unavailable", "macd": "Unavailable",
                         "reversal_confirmation": "None", "rsi": round(float(rsi), 2)}

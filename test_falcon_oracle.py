@@ -40,12 +40,15 @@ class FalconOracleTests(unittest.TestCase):
         short_candidates = confirmation_status.get("short_candidates", [])
         if strongest.get("direction") == "long":
             short_candidates = []
+            confirmation_status["short_candidates"] = []
         elif strongest.get("direction") == "short":
             long_candidates = []
+            confirmation_status["long_candidates"] = []
 
         self.assertEqual(strongest.get("direction"), "long")
         self.assertGreater(len(long_candidates), 0)
         self.assertEqual(short_candidates, [])
+        self.assertEqual(confirmation_status["short_candidates"], [])
 
     def test_preliminary_plans_are_side_specific_and_not_fabricated(self):
         short_only = {

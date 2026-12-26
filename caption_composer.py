@@ -239,8 +239,10 @@ class CaptionComposer:
             strongest_direction = strongest_setup.get("direction")
             if strongest_direction == "long":
                 short_candidates = []
+                confirmation_status["short_candidates"] = []
             elif strongest_direction == "short":
                 long_candidates = []
+                confirmation_status["long_candidates"] = []
             if long_candidates:
                 preliminary_long = CaptionComposer.calculate_entry_exit_points(
                     hist, current_price, rsi, direction="bullish",

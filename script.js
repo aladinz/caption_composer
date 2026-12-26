@@ -121,9 +121,13 @@ function displayResults(data) {
     const fillTradePlan = (side, plan) => {
         const prefix = side === 'long' ? 'long' : 'short';
         const planStatus = document.getElementById(`${prefix}PlanStatus`);
-        const candidates = side === 'long'
-            ? (confirmationStatus.long_candidates || [])
-            : (confirmationStatus.short_candidates || []);
+        const setup = confirmationStatus.setup || {};
+        const matchingDirection = side === 'long' ? 'long' : 'short';
+        const candidates = setup.direction === matchingDirection
+            ? (side === 'long'
+                ? (confirmationStatus.long_candidates || [])
+                : (confirmationStatus.short_candidates || []))
+            : [];
         const strongest = candidates[0];
         const hasLevels = strongest && plan && plan.entry && plan.exit && plan.stop_loss;
         if (!strongest) {

@@ -26,6 +26,31 @@ def history(direction, final_change, days_ago=1):
 
 
 class FalconOracleTests(unittest.TestCase):
+    def test_confirmed_setup_sets_readiness_and_momentum_without_levels(self):
+        hist = pd.DataFrame({
+            "Close": [100 + i for i in range(20)] + [121],
+            "High": [101 + i for i in range(20)] + [122],
+            "Low": [99 + i for i in range(20)] + [120],
+        }, index=pd.date_range("2026-01-01", periods=21, tz="UTC"))
+
+        momentum = CaptionComposer.analyze_momentum(hist, rsi=67.12)
+        readiness = CaptionComposer.calculate_trade_readiness(
+            market_regime={"regime": "Bullish"},
+            multi_timeframe={"alignment": "Neutral"},
+            market_structure={"trend": "Neutral / Choppy", "structure": "Higher high / breakout"},
+            momentum=momentum,
+            trade_plan={"direction": "none"},
+            setup_name="Breakout",
+            stock_data={
+                "stale_data": False,
+                "technical_confirmation": "bullish",
+                "data_source": "Yahoo Finance via yfinance",
+            },
+        )
+
+        self.assertEqual(momentum["rsi"], 67.12)
+        self.assertEqual(readiness["setup_type"], "trend_continuation")
+
     def test_bullish_confirmation_does_not_create_bearish_preliminary_plan(self):
         hist = pd.DataFrame({
             "Close": [100 + i for i in range(20)] + [121],

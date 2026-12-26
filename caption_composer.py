@@ -147,7 +147,7 @@ class CaptionComposer:
                 hist, float(rsi), confirmation
             )
             market_structure = CaptionComposer.analyze_market_structure(hist)
-            momentum = CaptionComposer.analyze_momentum(hist)
+            momentum = CaptionComposer.analyze_momentum(hist, rsi=float(rsi))
             volume_intelligence = CaptionComposer.analyze_volume(hist)
 
             spy_hist = None
@@ -320,10 +320,12 @@ class CaptionComposer:
                 sector_strength=sector_strength,
                 earnings_risk=earnings_risk,
                 trade_plan=entry_exit,
+                setup_name=(confirmation_status.get("setup") or {}).get("name"),
                 stock_data={
                     "stale_data": stale,
                     "technical_confirmation": confirmation,
                     "data_source": "Yahoo Finance via yfinance",
+                    "confirmation_status": confirmation_status,
                 },
                 weights=scoring_weights,
             )
@@ -1154,7 +1156,8 @@ class CaptionComposer:
                                   market_structure=None, momentum=None,
                                   volume_intelligence=None, sector_strength=None,
                                   earnings_risk=None, trade_plan=None,
-                                  stock_data=None, weights=None) -> Dict:
+                                  stock_data=None, weights=None,
+                                  setup_name=None) -> Dict:
         """Calculate a transparent 100-point trade-readiness score."""
         default_weights = {
             "market_regime": 15,
@@ -1201,6 +1204,12 @@ class CaptionComposer:
             else:
                 continuation = trend == "Downtrend" or "lower" in structure.lower() or "Aligned Bearish" in mtf
                 setup_type = "trend_continuation" if continuation else "reversal"
+        elif stock_data.get("technical_confirmation") in ("bullish", "bearish"):
+            setup_label = (setup_name or "").lower()
+            setup_type = "reversal" if any(
+                token in setup_label
+                for token in ("reversal", "pullback", "failed rally")
+            ) else "trend_continuation"
 
         def proportion(value, weight):
             return round(weight * max(0.0, min(1.0, float(value))), 1)
@@ -1438,8 +1447,12 @@ class CaptionComposer:
         }
 
     @staticmethod
-    def analyze_momentum(hist) -> Dict:
+    def analyze_momentum(hist, rsi: Optional[float] = None) -> Dict:
+        import pandas as pd
         if hist is None or len(hist) < 27:
+            if rsi is not None and pd.notna(rsi):
+                return {"rsi_direction": "Unavailable", "macd": "Unavailable",
+                        "reversal_confirmation": "None", "rsi": round(float(rsi), 2)}
             return {"rsi_direction": "Unavailable", "macd": "Unavailable",
                     "reversal_confirmation": "None", "rsi": None}
         close = hist["Close"]

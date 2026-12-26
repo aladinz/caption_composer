@@ -26,6 +26,27 @@ def history(direction, final_change, days_ago=1):
 
 
 class FalconOracleTests(unittest.TestCase):
+    def test_avoided_long_plan_preserves_nearest_planning_levels(self):
+        hist = pd.DataFrame({
+            "Close": [274.0] * 21,
+            "High": [275.6] * 21,
+            "Low": [245.56] * 21,
+        }, index=pd.date_range("2026-01-01", periods=21, tz="UTC"))
+
+        plan = CaptionComposer.calculate_entry_exit_points(
+            hist, 274.21, 72.0, direction="bullish",
+            account_size=100000, risk_percent=1, buying_power=100000,
+            min_reward_risk=2,
+        )
+
+        self.assertEqual(plan["status"], "AVOID")
+        self.assertGreater(plan["entry"], 0)
+        self.assertGreater(plan["exit"], plan["entry"])
+        self.assertLess(plan["stop_loss"], plan["entry"])
+        self.assertIsNotNone(plan["reward_to_risk"])
+        self.assertLess(plan["reward_to_risk"], 2.0)
+        self.assertIsNotNone(plan["expected_holding_period"])
+
     def test_confirmed_setup_scores_readiness_without_valid_levels(self):
         readiness = CaptionComposer.calculate_trade_readiness(
             market_regime={"regime": "Bullish"},

@@ -167,11 +167,11 @@ function displayResults(data) {
         document.getElementById(`${prefix}RR`).textContent =
             hasLevels && plan.reward_to_risk != null ? `${plan.reward_to_risk.toFixed(2)}:1` : 'Unavailable';
         document.getElementById(`${prefix}Position`).textContent =
-            hasLevels
-                ? (plan.status === 'AVOID' || plan.position_shares == null || plan.position_shares === 0
-                    ? 'No position — trade avoided'
-                    : `${plan.position_shares} shares (${formatPrice(plan.position_value)})`)
-                : 'Unavailable';
+            plan && plan.status === 'AVOID'
+                ? 'No position — trade avoided'
+                : hasLevels
+                    ? `${plan.position_shares || 0} shares (${formatPrice(plan.position_value)})`
+                    : 'Unavailable';
         document.getElementById(`${prefix}Holding`).textContent =
             hasLevels ? (plan.expected_holding_period || 'Unavailable') : 'Unavailable';
         if (setup.direction && setup.direction !== matchingDirection) {

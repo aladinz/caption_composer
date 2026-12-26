@@ -413,8 +413,13 @@ function displayResults(data) {
     // Show results
     results.classList.remove('hidden');
     
-    // Scroll to results
-    results.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // Surface the swing trade analysis immediately after a successful lookup
+    const swingPlans = document.getElementById('swingTradePlansCard');
+    if (swingPlans) {
+        swingPlans.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+        results.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
 }
 
 // Show error message

@@ -26,6 +26,43 @@ def history(direction, final_change, days_ago=1):
 
 
 class FalconOracleTests(unittest.TestCase):
+    def test_primary_history_request_uses_one_year(self):
+        bars = pd.DataFrame({
+            "Close": [100 + i for i in range(220)],
+            "High": [101 + i for i in range(220)],
+            "Low": [99 + i for i in range(220)],
+            "Volume": [1000000] * 220,
+        }, index=pd.date_range(end=datetime.now(timezone.utc), periods=220, tz="UTC"))
+
+        class Stock:
+            def __init__(self):
+                self.requested_periods = []
+
+            def history(self, **kwargs):
+                self.requested_periods.append(kwargs.get("period"))
+                return bars
+
+            @property
+            def info(self):
+                return {}
+
+            @property
+            def earnings_dates(self):
+                return None
+
+            @property
+            def calendar(self):
+                return None
+
+        stock = Stock()
+        with patch("yfinance.Ticker", return_value=stock):
+            data = CaptionComposer.fetch_stock_data("TEST")
+
+        self.assertGreaterEqual(len(stock.requested_periods), 1)
+        self.assertEqual(stock.requested_periods[0], "1y")
+        self.assertGreaterEqual(len(data["market_structure"]), 8)
+        self.assertNotEqual(data["market_structure"]["sma200"], data["price"])
+
     def test_bullish_pullback_can_use_ema20_as_support(self):
         hist = pd.DataFrame({
             "Close": [140.0] * 19 + [140.62, 141.83],

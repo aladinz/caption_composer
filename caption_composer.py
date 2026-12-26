@@ -104,7 +104,7 @@ class CaptionComposer:
             for attempt in range(max_retries):
                 try:
                     # Try different periods if 3mo fails
-                    periods = ["3mo", "1mo", "5d"] if attempt == 0 else ["5d", "1mo"]
+                    periods = ["1y", "6mo", "3mo", "1mo", "5d"] if attempt == 0 else ["6mo", "3mo", "1mo", "5d"]
                     for period in periods:
                         hist = stock.history(period=period, interval="1d")
                         if not hist.empty:

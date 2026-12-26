@@ -133,6 +133,11 @@ function displayResults(data) {
         if (setup.direction && setup.direction !== matchingDirection) {
             planStatus.textContent = 'NOT APPLICABLE';
             planStatus.className = 'plan-status plan-status-reject';
+        } else if (strongest && !strongest.confirmed) {
+            planStatus.textContent = hasLevels
+                ? 'WAIT — PRELIMINARY'
+                : 'WAIT — CONFIRMATION PENDING';
+            planStatus.className = 'plan-status plan-status-watch';
         } else if (plan && plan.status === 'AVOID') {
             planStatus.textContent = 'AVOID';
             planStatus.className = 'plan-status plan-status-reject';
@@ -183,7 +188,7 @@ function displayResults(data) {
             document.getElementById(`${prefix}Confirmation`).textContent =
                 strongest ? strongest.confirmation : `No credible ${side} setup or confirmation requirement identified.`;
             document.getElementById(`${prefix}Rejection`).textContent =
-                plan && plan.reason && plan.reason !== 'Realistic technical plan validated'
+                plan && plan.status !== 'WAIT' && plan.reason && plan.reason !== 'Realistic technical plan validated'
                     ? `Rejected: ${plan.reason}`
                     : '';
         }

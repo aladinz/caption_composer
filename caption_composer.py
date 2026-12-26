@@ -253,6 +253,10 @@ class CaptionComposer:
                     max_entry_atr=max_entry_atr,
                     setup_type=long_candidates[0].get("name", "bullish")
                 )
+                if not long_candidates[0].get("confirmed", False):
+                    preliminary_long["status"] = "WAIT"
+                    if preliminary_long.get("entry") is None:
+                        preliminary_long["reason"] = "Awaiting bullish setup confirmation"
             else:
                 preliminary_long = {"entry": None, "exit": None, "stop_loss": None,
                                     "reward_to_risk": None, "position_shares": 0,
@@ -269,6 +273,10 @@ class CaptionComposer:
                     max_entry_atr=max_entry_atr,
                     setup_type=short_candidates[0].get("name", "bearish")
                 )
+                if not short_candidates[0].get("confirmed", False):
+                    preliminary_short["status"] = "WAIT"
+                    if preliminary_short.get("entry") is None:
+                        preliminary_short["reason"] = "Awaiting bearish setup confirmation"
             else:
                 preliminary_short = {"entry": None, "exit": None, "stop_loss": None,
                                      "reward_to_risk": None, "position_shares": 0,

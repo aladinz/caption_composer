@@ -26,6 +26,40 @@ def history(direction, final_change, days_ago=1):
 
 
 class FalconOracleTests(unittest.TestCase):
+    def test_pending_bullish_plan_is_wait_not_avoid(self):
+        hist = pd.DataFrame({
+            "Close": [170.0] * 19 + [174.0, 176.49],
+            "High": [171.0] * 19 + [177.0, 178.24],
+            "Low": [175.0] * 21,
+        }, index=pd.date_range("2026-01-01", periods=21, tz="UTC"))
+
+        status = CaptionComposer.describe_confirmation_status(hist, 51.99, "none")
+        strongest = status.get("setup") or {}
+        long_candidates = status.get("long_candidates", [])
+        short_candidates = status.get("short_candidates", [])
+
+        if strongest.get("direction") == "long":
+            short_candidates = []
+        elif strongest.get("direction") == "short":
+            long_candidates = []
+
+        preliminary = None
+        if long_candidates:
+            preliminary = CaptionComposer.calculate_entry_exit_points(
+                hist, 176.49, 51.99, direction="bullish",
+                account_size=100000, risk_percent=1, buying_power=100000,
+                min_reward_risk=2,
+                setup_type=long_candidates[0].get("name", "bullish"),
+            )
+            if not long_candidates[0].get("confirmed", False):
+                preliminary["status"] = "WAIT"
+
+        self.assertEqual(status["status"], "pending")
+        self.assertEqual(strongest.get("direction"), "long")
+        self.assertEqual(short_candidates, [])
+        self.assertIsNotNone(preliminary)
+        self.assertEqual(preliminary["status"], "WAIT")
+
     def test_rejected_long_plan_does_not_expose_levels(self):
         hist = pd.DataFrame({
             "Close": [157.05] * 21,

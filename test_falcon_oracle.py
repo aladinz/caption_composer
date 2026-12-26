@@ -26,7 +26,26 @@ def history(direction, final_change, days_ago=1):
 
 
 class FalconOracleTests(unittest.TestCase):
-    def test_avoided_long_plan_preserves_nearest_planning_levels(self):
+    def test_rejected_long_plan_does_not_expose_levels(self):
+        hist = pd.DataFrame({
+            "Close": [157.05] * 21,
+            "High": [157.17] * 21,
+            "Low": [128.28] * 21,
+        }, index=pd.date_range("2026-01-01", periods=21, tz="UTC"))
+
+        plan = CaptionComposer.calculate_entry_exit_points(
+            hist, 157.05, 50.0, direction="bullish",
+            account_size=100000, risk_percent=1, buying_power=100000,
+            min_reward_risk=2,
+        )
+
+        self.assertEqual(plan["status"], "AVOID")
+        self.assertIsNone(plan["entry"])
+        self.assertIsNone(plan["exit"])
+        self.assertIsNone(plan["stop_loss"])
+        self.assertIsNone(plan["reward_to_risk"])
+
+    def test_avoided_long_plan_does_not_preserve_rejected_levels(self):
         hist = pd.DataFrame({
             "Close": [274.0] * 21,
             "High": [275.6] * 21,
@@ -40,12 +59,10 @@ class FalconOracleTests(unittest.TestCase):
         )
 
         self.assertEqual(plan["status"], "AVOID")
-        self.assertGreater(plan["entry"], 0)
-        self.assertGreater(plan["exit"], plan["entry"])
-        self.assertLess(plan["stop_loss"], plan["entry"])
-        self.assertIsNotNone(plan["reward_to_risk"])
-        self.assertLess(plan["reward_to_risk"], 2.0)
-        self.assertIsNotNone(plan["expected_holding_period"])
+        self.assertIsNone(plan["entry"])
+        self.assertIsNone(plan["exit"])
+        self.assertIsNone(plan["stop_loss"])
+        self.assertIsNone(plan["reward_to_risk"])
 
     def test_confirmed_setup_scores_readiness_without_valid_levels(self):
         readiness = CaptionComposer.calculate_trade_readiness(

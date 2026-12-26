@@ -1051,42 +1051,6 @@ class CaptionComposer:
                         target = candidate
                         break
             if target is None:
-                nearest_candidate = None
-                for resistance in resistances:
-                    candidate = round(resistance + (0.10 * atr_value), 2)
-                    if candidate > entry:
-                        nearest_candidate = candidate
-                        break
-                if nearest_candidate is not None:
-                    nearest_reward = nearest_candidate - entry
-                    nearest_rr = nearest_reward / risk_per_share if risk_per_share > 0 else 0
-                    nearest_invalidation = (
-                        f"Invalidate below ${stop:.2f} or the 20-bar swing low "
-                        f"${recent_low:.2f}; no trade if the structure breaks."
-                    )
-                    daily_moves = close.diff().abs().dropna().tail(20)
-                    estimated_holding = None
-                    if len(daily_moves) >= 10:
-                        median_move = float(daily_moves.median())
-                        if median_move > 0:
-                            estimated_days = max(1, int(round(abs(nearest_candidate - entry) / median_move)))
-                            estimated_days = min(estimated_days, 60)
-                            if earnings_days is not None and 0 <= earnings_days <= estimated_days:
-                                estimated_holding = f"At or before earnings: {earnings_days} trading day(s)"
-                            else:
-                                estimated_holding = f"{estimated_days} trading day(s), historical median move estimate"
-                    if estimated_holding is None:
-                        estimated_holding = "1 trading day(s), historical median move estimate"
-                    return rejected(
-                        f"No realistic resistance target provides at least {min_reward_risk:.1f}:1 reward-to-risk",
-                        entry=entry, exit=nearest_candidate, stop_loss=stop,
-                        risk_per_share=risk_per_share,
-                        reward_per_share=nearest_reward,
-                        reward_to_risk=nearest_rr,
-                        atr_value_override=round(atr_value, 2),
-                        invalidation=nearest_invalidation,
-                        expected_holding_period=estimated_holding,
-                    )
                 return rejected(
                     f"No realistic resistance target provides at least {min_reward_risk:.1f}:1 reward-to-risk"
                 )
